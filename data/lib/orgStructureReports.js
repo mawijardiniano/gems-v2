@@ -879,3 +879,360 @@ export function buildOfficialsMemoHistoryPdf({ year, memos, unlinked = { started
   drawFooter(doc, pageWidth, pageHeight);
   return doc.output("arraybuffer");
 }
+
+/* ------------------------------------------------------------------ */
+/* Seat History (all seats)                                           */
+/* ------------------------------------------------------------------ */
+
+const byOffice = (rank) => (a, b) =>
+  (rank?.get(a) ?? 1e6) - (rank?.get(b) ?? 1e6) || String(a).localeCompare(String(b));
+
+const periodLine = (from, to) => `${reportDate(from)} – ${reportDate(to)}`;
+
+/**
+ * The history rows of many seats, kept to the ones that overlap the period.
+ * Pure. Each seat's full history goes in, so a vacant gap that straddles the
+ * period start is still found.
+ *
+ * @param {Array<{ header, name, seat_order?, entries }>} seats
+ * @returns {Array<{ header, name, rows, summary }>} seats with at least one row in the period
+ */
+export function seatHistoryInPeriod(seats, from, to, today = new Date()) {
+  const start = utcDay(from);
+  const end = utcDay(to);
+  const asOf = utcDay(today) < end ? utcDay(today) : end;
+  return (seats || [])
+    .map((s) => {
+      const { rows } = positionHistoryRows(s.entries, asOf);
+      const inPeriod = rows.filter((r) => r.start <= end && (r.end || asOf) >= start);
+      const held = inPeriod.filter((r) => !r.vacant);
+      return {
+        header: s.header,
+        name: s.name,
+        seat_order: s.seat_order || 0,
+        rows: inPeriod,
+        summary: {
+          holders: new Set(held.map((r) => r.name.trim().toLowerCase())).size,
+          vacantSpans: inPeriod.filter((r) => r.vacant).length,
+        },
+      };
+    })
+    .filter((s) => s.rows.length);
+}
+
+/**
+ * Seat History: every seat's holders in a period, grouped by office, with the
+ * gaps where a seat stood vacant.
+ *
+ * @param {{ from: Date, to: Date, seats: Array, officeRank?: Map }} input
+ *   `seats` as for seatHistoryInPeriod.
+ * @returns {ArrayBuffer}
+ */
+export function buildSeatHistoryPdf({ from, to, seats, officeRank, today = new Date() }) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const list = seatHistoryInPeriod(seats, from, to, today);
+
+  let y = drawTitle(doc, pageWidth, "SEAT HISTORY — UNIVERSITY OFFICIALS", [
+    `Terms in ${periodLine(from, to)}`,
+    `${list.length} seat${list.length === 1 ? "" : "s"} · ${list.reduce((n, s) => n + s.summary.vacantSpans, 0)} vacant span(s)`,
+  ]);
+
+  const headers = [...new Set(list.map((s) => s.header))].sort(byOffice(officeRank));
+  if (!headers.length) {
+    doc.setFont("times", "italic");
+    doc.setFontSize(10);
+    doc.text("No term overlaps this period.", M, y);
+  }
+  headers.forEach((header) => {
+    if (y > pageHeight - 30) {
+      doc.addPage();
+      y = 14;
+    }
+    y = drawHeading(doc, header, y);
+    const body = [];
+    list
+      .filter((s) => s.header === header)
+      .sort((a, b) => a.seat_order - b.seat_order || a.name.localeCompare(b.name))
+      .forEach((s) =>
+        s.rows.forEach((r, i) =>
+          body.push([
+            i === 0 ? { content: s.name, rowSpan: s.rows.length, styles: { fontStyle: "bold" } } : null,
+            r.vacant ? { content: "(Vacant)", styles: { fontStyle: "italic" } } : r.name || "—",
+            r.vacant ? "—" : sexLabel(r.sex),
+            r.vacant ? "—" : STATUS_LABELS[r.status] || "Substantive",
+            reportDate(r.start),
+            r.open ? "present" : reportDate(r.end),
+            spanLabel(r.days),
+            r.vacant ? "" : [r.startMemo, r.endMemo && `to: ${r.endMemo}`].filter(Boolean).join("\n"),
+          ].filter((cell) => cell !== null)),
+        ),
+      );
+    autoTable(doc, {
+      ...tableStyles,
+      startY: y,
+      head: [["Seat", "Holder", "Sex", "Status", "From", "To", "Tenure", "Memo"]],
+      body,
+      columnStyles: {
+        0: { cellWidth: 60 },
+        2: { halign: "center", cellWidth: 16 },
+        6: { halign: "center", cellWidth: 18 },
+        7: { cellWidth: 38 },
+      },
+    });
+    y = doc.lastAutoTable.finalY + 7;
+  });
+
+  drawNote(
+    doc,
+    "Tenure counts the whole term, including days outside the period. Terms carried over from the yearly records start on Aug 1 and end on Jul 31.",
+    Math.min(y, pageHeight - 12),
+  );
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* Changes in a Period                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The appointment events in a period. Pure.
+ *
+ * @param {Array} terms term rows that overlap the period ({ position, header,
+ *   name, official_text, status, startDate, endDate, start_memo, end_memo })
+ * @returns {{ events: Array<{ date, header, name, change, person, status, memo }>,
+ *            summary: { started, left, temporary, vacantAtEnd: Array<{ header, name, since }> } }}
+ */
+export function officialsChangeEvents(terms, from, to) {
+  const start = utcDay(from);
+  const end = utcDay(to);
+  const inRange = (d) => d && d >= start && d <= end;
+  const events = [];
+  (terms || []).forEach((t) => {
+    const s = utcDay(t.startDate);
+    const e = utcDay(t.endDate);
+    const base = { header: t.header, name: t.name, person: t.official_text || "", status: t.status || "substantive" };
+    if (inRange(s)) events.push({ ...base, date: s, change: "started", memo: t.start_memo?.number || "" });
+    if (inRange(e)) events.push({ ...base, date: e, change: "left", memo: t.end_memo?.number || "" });
+  });
+  /* Same day: departures before arrivals, so a handover reads in order. */
+  events.sort((a, b) => a.date - b.date || (a.change === "left" ? -1 : 1) - (b.change === "left" ? -1 : 1) || a.header.localeCompare(b.header));
+
+  const coversEnd = (t) => {
+    const s = utcDay(t.startDate);
+    const e = utcDay(t.endDate);
+    return s && s <= end && (!e || e >= end);
+  };
+  const leftSeats = new Map();
+  events
+    .filter((ev) => ev.change === "left")
+    .forEach((ev) => leftSeats.set(`${ev.header}::${ev.name}`, ev));
+  const vacantAtEnd = [];
+  leftSeats.forEach((ev, key) => {
+    const held = (terms || []).some((t) => `${t.header}::${t.name}` === key && coversEnd(t));
+    if (!held) {
+      vacantAtEnd.push({ header: ev.header, name: ev.name, since: new Date(ev.date.getTime() + DAY_MS) });
+    }
+  });
+
+  return {
+    events,
+    summary: {
+      started: events.filter((e) => e.change === "started").length,
+      left: events.filter((e) => e.change === "left").length,
+      temporary: events.filter((e) => e.change === "started" && TEMPORARY.has(e.status)).length,
+      vacantAtEnd,
+    },
+  };
+}
+
+/**
+ * Changes in a Period: who started and who left a University Officials seat
+ * between two dates, and which seats were left vacant at the end.
+ *
+ * @param {{ from: Date, to: Date, terms: Array }} input
+ * @returns {ArrayBuffer}
+ */
+export function buildOfficialsChangesPdf({ from, to, terms }) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const { events, summary } = officialsChangeEvents(terms, from, to);
+
+  let y = drawTitle(doc, pageWidth, "CHANGES IN UNIVERSITY OFFICIALS", [periodLine(from, to)]);
+
+  doc.setFont("times", "bold");
+  doc.setFontSize(10);
+  doc.text(
+    `Started ${summary.started} · Left ${summary.left} · Acting or interim designations ${summary.temporary} · Seats vacant on ${reportDate(to)}: ${summary.vacantAtEnd.length}`,
+    M,
+    y,
+  );
+  y += 3;
+
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["Date", "Office", "Seat", "Change", "Name", "Status", "Memo"]],
+    body: events.length
+      ? events.map((e) => [
+          reportDate(e.date),
+          e.header,
+          e.name,
+          e.change === "started" ? "Started" : "Left (last day)",
+          e.person || "—",
+          STATUS_LABELS[e.status] || "Substantive",
+          e.memo,
+        ])
+      : [[{ content: "No one started or left a seat in this period.", colSpan: 7, styles: { halign: "center", fontStyle: "italic" } }]],
+    columnStyles: { 0: { cellWidth: 24 }, 3: { cellWidth: 26 }, 5: { cellWidth: 24 }, 6: { cellWidth: 36 } },
+  });
+  y = doc.lastAutoTable.finalY + 8;
+
+  if (y > pageHeight - 30) {
+    doc.addPage();
+    y = 14;
+  }
+  y = drawHeading(doc, `Seats vacant on ${reportDate(to)} after a departure in the period`, y);
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["Office", "Seat", "Vacant since"]],
+    body: summary.vacantAtEnd.length
+      ? summary.vacantAtEnd.map((v) => [v.header, v.name, reportDate(v.since)])
+      : [[{ content: "None", colSpan: 3, styles: { fontStyle: "italic" } }]],
+  });
+  y = doc.lastAutoTable.finalY + 4;
+  drawNote(doc, "An undated vacate ends a term on Jul 31 and an undated assignment starts one on Aug 1, so those show on the academic year boundary.", Math.min(y, pageHeight - 12));
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* Officials by Office                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Every seat of every office with who held it on one day. Pure.
+ *
+ * @param {Array<{ header, name, sort_order? }>} seats the seats to list
+ * @param {Array} holders term rows open on that day ({ header, name, ... })
+ * @returns {Array<{ header, seats: Array<{ name, holders }>, tally }>}
+ */
+export function officialsByOffice(seats, holders, officeRank) {
+  const key = (h, n) => `${h}::${n}`;
+  const bySeat = new Map();
+  (holders || []).forEach((h) => {
+    const k = key(h.header, h.name);
+    if (!bySeat.has(k)) bySeat.set(k, []);
+    bySeat.get(k).push(h);
+  });
+  /* A seat someone holds is listed even when it is not in `seats` (retired). */
+  const all = new Map((seats || []).map((s) => [key(s.header, s.name), s]));
+  (holders || []).forEach((h) => {
+    if (!all.has(key(h.header, h.name))) all.set(key(h.header, h.name), { header: h.header, name: h.name, sort_order: h.seat_order || 0 });
+  });
+
+  const headers = [...new Set([...all.values()].map((s) => s.header))].sort(byOffice(officeRank));
+  return headers.map((header) => {
+    const list = [...all.values()]
+      .filter((s) => s.header === header)
+      .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.name.localeCompare(b.name))
+      .map((s) => ({ name: s.name, holders: bySeat.get(key(header, s.name)) || [] }));
+    const held = list.flatMap((s) => s.holders);
+    const sexes = countOfficialsBySex(held);
+    return {
+      header,
+      seats: list,
+      tally: {
+        seats: list.length,
+        filled: list.filter((s) => s.holders.length).length,
+        female: sexes.female,
+        male: sexes.male,
+        unspecified: sexes.unspecified,
+        temporary: held.filter((h) => TEMPORARY.has(h.status)).length,
+      },
+    };
+  });
+}
+
+/**
+ * Officials by Office: each office's seats, who held them on one day, and a
+ * tally of filled seats, sex and acting holders.
+ *
+ * @param {{ academicYear: string, asOf: Date, seats: Array, holders: Array, officeRank?: Map }} input
+ * @returns {ArrayBuffer}
+ */
+export function buildOfficialsByOfficePdf({ academicYear, asOf, seats, holders, officeRank }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const offices = officialsByOffice(seats, holders, officeRank);
+
+  let y = drawTitle(doc, pageWidth, "UNIVERSITY OFFICIALS BY OFFICE", [
+    `AY ${academicYear} · as of ${reportDate(asOf)}`,
+  ]);
+
+  const total = offices.reduce(
+    (t, o) => ({
+      seats: t.seats + o.tally.seats,
+      filled: t.filled + o.tally.filled,
+      female: t.female + o.tally.female,
+      male: t.male + o.tally.male,
+      temporary: t.temporary + o.tally.temporary,
+    }),
+    { seats: 0, filled: 0, female: 0, male: 0, temporary: 0 },
+  );
+  y = drawHeading(doc, "Summary", y);
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["Office", "Seats", "Filled", "Vacant", "Female", "Male", "Acting"]],
+    body: offices.map((o) => [o.header, o.tally.seats, o.tally.filled, o.tally.seats - o.tally.filled, o.tally.female, o.tally.male, o.tally.temporary]),
+    foot: [["Total", total.seats, total.filled, total.seats - total.filled, total.female, total.male, total.temporary]],
+    footStyles: { font: "times", fontStyle: "bold", fillColor: [229, 231, 235], textColor: 0 },
+    columnStyles: Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [i, { halign: "center", cellWidth: 16 }])),
+  });
+  y = doc.lastAutoTable.finalY + 8;
+
+  offices.forEach((o) => {
+    if (y > pageHeight - 30) {
+      doc.addPage();
+      y = 14;
+    }
+    y = drawHeading(doc, o.header, y);
+    const body = o.seats.flatMap((s) =>
+      s.holders.length
+        ? s.holders.map((h, i) => [
+            i === 0 ? s.name : "",
+            h.official_text || "—",
+            sexLabel(h.sex),
+            STATUS_LABELS[h.status] || "Substantive",
+            [reportDate(h.startDate), h.start_memo?.number ? `per ${h.start_memo.number}` : ""].filter(Boolean).join("\n"),
+          ])
+        : [[s.name, { content: "(Vacant)", styles: { fontStyle: "italic" } }, "—", "—", "—"]],
+    );
+    autoTable(doc, {
+      ...tableStyles,
+      startY: y,
+      head: [["Position", "Holder", "Sex", "Status", "Since"]],
+      body,
+      columnStyles: { 2: { halign: "center", cellWidth: 16 }, 3: { cellWidth: 24 }, 4: { cellWidth: 34 } },
+    });
+    y = doc.lastAutoTable.finalY + 2;
+    doc.setFont("times", "bold");
+    doc.setFontSize(8.5);
+    doc.text(
+      `Filled ${o.tally.filled} of ${o.tally.seats} · Female ${o.tally.female} · Male ${o.tally.male}${o.tally.unspecified ? ` · Not set ${o.tally.unspecified}` : ""} · Acting ${o.tally.temporary}`,
+      M,
+      y + 4,
+    );
+    y += 11;
+  });
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
