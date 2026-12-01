@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  FaCheckCircle,
   FaExclamationTriangle,
   FaPlus,
   FaSpinner,
@@ -12,14 +13,20 @@ import { readJson } from "@/data/lib/uploadClient";
 import { useDialog } from "@/hooks/useDialog";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
-import { MAX_GANTT_ACTIVITIES, buildUnifiedRows } from "@/data/lib/gantt";
+import {
+  MAX_GANTT_ACTIVITIES,
+  buildUnifiedRows,
+  mergeUploadedGantt,
+} from "@/data/lib/gantt";
 import GanttEncodeTab from "./GanttEncodeTab";
+import GanttUploadReview from "./GanttUploadReview";
 import GanttUploadTab from "./GanttUploadTab";
 import GanttTimeline from "./GanttTimeline";
 import PrintGantt from "./PrintGantt";
 
 const CARD = "rounded-xl border border-line bg-white p-4 min-w-0";
-const CARD_TITLE = "mb-3 text-sm font-semibold text-fg-2";
+const STEP_CHIP =
+  "rounded-full bg-secondary-50 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-secondary-700";
 const CARD_HEADER = "mb-3 flex flex-wrap items-center justify-between gap-2";
 const CARD_TITLE_INLINE = "text-sm font-semibold text-fg-2";
 
@@ -44,17 +51,6 @@ const emptyRow = () => ({
   status: "pending",
   proofs: [],
 });
-
-/* Rows as saved milestones — the shape buildUnifiedRows reads back. */
-const rowsAsMilestones = (list) =>
-  list.map((row) => ({
-    title: row.activity,
-    target_date: row.end_date,
-    actual_date: row.actual_date,
-    status: row.status,
-    proofs: row.proofs,
-    source_activity: row.activity,
-  }));
 
 export default function MilestonesModal({
   project,
@@ -106,6 +102,13 @@ export default function MilestonesModal({
   const [editingActivity, setEditingActivity] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  /* A parsed Gantt file waiting in the review dialog, or null. */
+  const [pendingUpload, setPendingUpload] = useState(null);
+  /* Summary shown after an upload is applied, until dismissed or saved. */
+  const [appliedNotice, setAppliedNotice] = useState(null);
+  /* Rows changed since load or the last save. */
+  const [dirty, setDirty] = useState(false);
+  const noticeRef = useRef(null);
 
   /* The latest rows, for work that finishes after a render (uploads). */
   const rowsRef = useRef(rows);
@@ -117,6 +120,7 @@ export default function MilestonesModal({
     const next = change(rowsRef.current);
     rowsRef.current = next;
     setRows(next);
+    setDirty(true);
     syncProofKeys(next);
     return next;
   };
@@ -163,27 +167,37 @@ export default function MilestonesModal({
       return;
     }
     setEditingActivity(rows.length);
+    setDirty(true);
     setRows((prev) => [...prev, emptyRow()]);
   };
 
-  /* An uploaded Gantt replaces the plan; progress follows each activity by
-     name, and rows with progress that are no longer in the file are kept. */
-  const applyUploadedGantt = (parsed) => {
+  /* An uploaded Gantt replaces the plan once confirmed in the review dialog;
+     progress follows each activity by name, and rows with progress that are
+     no longer in the file are kept. */
+  const applyUploadedGantt = (diff) => {
+    const { file, rows: parsed } = pendingUpload;
+    setPendingUpload(null);
     setEditingActivity(null);
-    commitRows((prev) =>
-      withRowIds(
-        buildUnifiedRows(
-          parsed,
-          rowsAsMilestones(prev.filter((row) => row.activity.trim())),
-        ),
-      ),
-    );
+    setError("");
+    commitRows((prev) => withRowIds(mergeUploadedGantt(parsed, prev)));
+    setAppliedNotice({
+      fileName: file.name,
+      total: diff.result.length,
+      ...diff.counts,
+    });
+    /* Bring the change into view so it is not missed. */
+    requestAnimationFrame(() => {
+      noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      noticeRef.current?.focus({ preventScroll: true });
+    });
   };
 
-  const updateRow = (index, patch) =>
+  const updateRow = (index, patch) => {
+    setDirty(true);
     setRows((prev) =>
       prev.map((row, i) => (i === index ? { ...row, ...patch } : row)),
     );
+  };
 
   /** Keeps the file lifecycle in sync with every proof key currently attached. */
   const syncProofKeys = (nextRows) =>
@@ -350,6 +364,8 @@ export default function MilestonesModal({
       }
 
       await fileLifecycle.commit();
+      setDirty(false);
+      setAppliedNotice(null);
       onSaved?.(
         Array.isArray(data.data?.milestones) ? data.data.milestones : cleaned,
         Array.isArray(data.data?.gantt_activities)
@@ -426,45 +442,91 @@ export default function MilestonesModal({
             </div>
           )}
 
-          {stats.total > 0 && (
-            <div className="rounded-lg border border-line-subtle bg-subtle px-4 py-3 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-2xs font-semibold uppercase tracking-wider text-fg-muted">
-                  Milestone Progress
-                </p>
-                <p className="text-sm font-bold text-fg mt-0.5">
-                  {stats.done}/{stats.total} completed
+          {/* Step 1: the upload comes first — most plans start from a file. */}
+          <section className={CARD}>
+            <div className="mb-1 flex items-center gap-2">
+              <span className={STEP_CHIP}>Step 1</span>
+              <h4 className={CARD_TITLE_INLINE}>Upload Gantt Chart</h4>
+            </div>
+            <p className="mb-3 text-xs text-fg-muted">
+              {stats.total > 0
+                ? "Upload a new file to replace the plan. Progress on activities with the same name is kept. You review the changes before they apply."
+                : "Start by uploading your Gantt chart, or add activities by hand below."}
+            </p>
+            <GanttUploadTab onParsed={setPendingUpload} />
+          </section>
+
+          {appliedNotice && (
+            <div
+              ref={noticeRef}
+              tabIndex={-1}
+              role="status"
+              className="flex scroll-mt-20 items-start justify-between gap-3 rounded-lg border border-success-border bg-success-subtle px-3 py-2.5 text-sm text-success focus:outline-none"
+            >
+              <div className="flex items-start gap-2">
+                <FaCheckCircle size={14} className="mt-0.5 shrink-0" />
+                <p>
+                  Loaded {appliedNotice.total} activities from{" "}
+                  <span className="font-semibold">
+                    {appliedNotice.fileName}
+                  </span>{" "}
+                  ({appliedNotice.new} new, {appliedNotice.updated} updated
+                  {appliedNotice.kept > 0 && `, ${appliedNotice.kept} kept`}
+                  {appliedNotice.removed > 0 &&
+                    `, ${appliedNotice.removed} removed`}
+                  ). Not saved yet: click Save Milestones.
                 </p>
               </div>
-              <div className="flex items-center gap-2 w-40">
-                <div className="h-2 flex-1 rounded-full bg-emphasis overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-rose-500 transition-all duration-300"
-                    style={{ width: `${stats.percent}%` }}
-                  />
-                </div>
-                <span className="text-xs font-semibold text-fg-4">
-                  {stats.percent}%
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setAppliedNotice(null)}
+                className="touch-target shrink-0 hover:opacity-70"
+                aria-label="Dismiss"
+              >
+                <FaTimes size={12} />
+              </button>
             </div>
           )}
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-            <section className={`${CARD} xl:col-span-2`}>
+          <div className="grid grid-cols-1 gap-4">
+            <section className={CARD}>
               <div className={CARD_HEADER}>
-                <h4 className={CARD_TITLE_INLINE}>
-                  Gantt Chart &amp; Milestones ({stats.total})
-                </h4>
-                <button
-                  type="button"
-                  onClick={addRow}
-                  disabled={rows.length >= MAX_GANTT_ACTIVITIES}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-line-strong px-3 py-1.5 text-xs font-medium text-fg-4 hover:bg-subtle hover:border-gray-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <FaPlus size={10} />
-                  Add Activity
-                </button>
+                <div className="flex items-center gap-2">
+                  <span className={STEP_CHIP}>Step 2</span>
+                  <h4 className={CARD_TITLE_INLINE}>
+                    Gantt Chart &amp; Milestones ({stats.total})
+                  </h4>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {stats.total > 0 && (
+                    <div
+                      className="flex items-center gap-2"
+                      title="Milestone progress"
+                    >
+                      <span className="text-xs font-semibold text-fg-3">
+                        {stats.done}/{stats.total} completed
+                      </span>
+                      <div className="h-2 w-24 rounded-full bg-emphasis overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-rose-500 transition-all duration-300"
+                          style={{ width: `${stats.percent}%` }}
+                        />
+                      </div>
+                      <span className="text-xs font-semibold text-fg-4">
+                        {stats.percent}%
+                      </span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={addRow}
+                    disabled={rows.length >= MAX_GANTT_ACTIVITIES}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-line-strong px-3 py-1.5 text-xs font-medium text-fg-4 hover:bg-subtle hover:border-gray-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <FaPlus size={10} />
+                    Add Activity
+                  </button>
+                </div>
               </div>
               <p className="mb-2 text-xs text-fg-muted">
                 Each activity is a milestone; its end date is the target date.
@@ -486,18 +548,16 @@ export default function MilestonesModal({
 
             <section className={CARD}>
               <div className={CARD_HEADER}>
-                <h4 className={CARD_TITLE_INLINE}>Gantt Chart</h4>
+                <div className="flex items-center gap-2">
+                  <span className={STEP_CHIP}>Step 3</span>
+                  <h4 className={CARD_TITLE_INLINE}>Gantt Chart</h4>
+                </div>
                 <PrintGantt
                   project={{ ...project, gantt_activities: activities }}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium text-fg-4 hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
               <GanttTimeline activities={activities} year={timelineYear} />
-            </section>
-
-            <section className={CARD}>
-              <h4 className={CARD_TITLE}>Upload Gantt Chart</h4>
-              <GanttUploadTab onApply={applyUploadedGantt} />
             </section>
           </div>
         </div>
@@ -509,6 +569,11 @@ export default function MilestonesModal({
               : "sticky bottom-0 bg-white border-t border-line-subtle px-5 py-3.5 flex items-center justify-end gap-3 rounded-b-2xl"
           }
         >
+          {dirty && !saving && (
+            <span className="text-xs font-medium text-secondary-600">
+              Unsaved changes
+            </span>
+          )}
           {!inline && (
             <Button
               variant="secondary"
@@ -530,6 +595,12 @@ export default function MilestonesModal({
           </Button>
         </div>
       </div>
+      <GanttUploadReview
+        pending={pendingUpload}
+        currentRows={rows}
+        onCancel={() => setPendingUpload(null)}
+        onApply={applyUploadedGantt}
+      />
       {confirmDialog}
     </div>
   );

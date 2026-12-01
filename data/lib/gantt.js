@@ -160,6 +160,112 @@ export const buildUnifiedRows = (activities, milestones) => {
   return rows.slice(0, MAX_GANTT_ACTIVITIES);
 };
 
+/** Unified rows as saved milestones — the shape buildUnifiedRows reads back. */
+export const rowsToMilestones = (rows) =>
+  (Array.isArray(rows) ? rows : []).map((row) => ({
+    title: row.activity,
+    target_date: row.end_date,
+    actual_date: row.actual_date,
+    status: row.status,
+    proofs: row.proofs,
+    source_activity: row.activity,
+  }));
+
+/**
+ * Rows after applying an uploaded Gantt to the current rows: the file's plan,
+ * with progress carried over by activity name. Current rows kept because they
+ * carry progress also keep their own start date and person — rebuilt from
+ * milestones alone they would lose them.
+ */
+export const mergeUploadedGantt = (parsed, currentRows) => {
+  const current = (Array.isArray(currentRows) ? currentRows : []).filter(
+    (row) => row && String(row.activity || "").trim(),
+  );
+  const fileNames = new Set(
+    (Array.isArray(parsed) ? parsed : [])
+      .map((a) => String(a?.activity || "").trim())
+      .filter(Boolean),
+  );
+  const byName = new Map(current.map((row) => [row.activity.trim(), row]));
+  return buildUnifiedRows(parsed, rowsToMilestones(current)).map((row) => {
+    const name = row.activity.trim();
+    const before = !fileNames.has(name) && byName.get(name);
+    return before
+      ? {
+          ...row,
+          start_date: toInputDate(before.start_date),
+          person_responsible: before.person_responsible || "",
+        }
+      : row;
+  });
+};
+
+/**
+ * What applying an uploaded Gantt would do to the current rows, for the review
+ * step before it is applied. Each file row is "new" (no current row of that
+ * name), "updated" (dates or person differ) or "same", with whether progress
+ * carries over. Current rows not in the file are kept when they carry progress
+ * and removed otherwise — read from the actual buildUnifiedRows result.
+ */
+export const diffUploadedGantt = (parsed, currentRows) => {
+  const current = (Array.isArray(currentRows) ? currentRows : []).filter(
+    (row) => row && String(row.activity || "").trim(),
+  );
+  const result = mergeUploadedGantt(parsed, current);
+  const byName = new Map(current.map((row) => [row.activity.trim(), row]));
+  const fileNames = new Set();
+
+  const rows = (Array.isArray(parsed) ? parsed : [])
+    .filter((a) => a && String(a.activity || "").trim())
+    .map((a) => {
+      const name = String(a.activity).trim();
+      fileNames.add(name);
+      const before = byName.get(name);
+      const next = {
+        activity: name,
+        start_date: toInputDate(a.start_date),
+        end_date: toInputDate(a.end_date),
+        person_responsible: String(a.person_responsible || "").trim(),
+      };
+      let change = "new";
+      if (before) {
+        const same =
+          toInputDate(before.start_date) === next.start_date &&
+          toInputDate(before.end_date) === next.end_date &&
+          String(before.person_responsible || "").trim() ===
+            next.person_responsible;
+        change = same ? "same" : "updated";
+      }
+      return {
+        ...next,
+        change,
+        progressKept: Boolean(before && hasProgress(before)),
+      };
+    });
+
+  const resultNames = new Set(result.map((row) => row.activity.trim()));
+  const missing = current
+    .filter((row) => !fileNames.has(row.activity.trim()))
+    .map((row) => ({
+      activity: row.activity.trim(),
+      kept: resultNames.has(row.activity.trim()),
+    }));
+
+  const count = (list, test) => list.filter(test).length;
+  return {
+    result,
+    rows,
+    missing,
+    counts: {
+      new: count(rows, (r) => r.change === "new"),
+      updated: count(rows, (r) => r.change === "updated"),
+      same: count(rows, (r) => r.change === "same"),
+      kept: count(missing, (m) => m.kept),
+      removed: count(missing, (m) => !m.kept),
+    },
+  };
+};
+
 /**
  * Left/width percentages of each activity inside a Jan–Dec year.
  * Activities are clamped to the year; undated/out-of-year rows give null.
