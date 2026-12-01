@@ -1,5 +1,9 @@
+import mongoose from "mongoose";
 import { connectDB } from "@/data/lib/db";
 import GFPS from "@/models/gfps";
+import OrgIssuance from "@/models/orgIssuance";
+import { findGfpsCommittee } from "@/data/lib/gfpsSnapshots";
+import { deleteFileFromBucket } from "@/data/lib/delete";
 import SystemSetting from "@/models/systemSetting";
 import { logActivity } from "@/data/lib/activityLog";
 import { requireAuth } from "@/data/lib/auth";
@@ -47,12 +51,23 @@ export async function GET(req) {
   const years = sortAcademicYearsDesc(await GFPS.distinct("academic_year"));
   if (!years.includes(academicYear)) years.unshift(academicYear);
 
-  let gfps = await GFPS.find({ academic_year: academicYear }).lean();
+  /* A year holds one committee per memo. `?issuance=<memo id>` picks one; by
+     default the committee in force is returned. `data` stays a one-element
+     array so existing readers (`data[0]`) keep working. */
+  const requested = searchParams.get("issuance") || "";
+  if (requested && !mongoose.isValidObjectId(requested)) {
+    return Response.json(
+      { success: false, error: "issuance must be a memo id" },
+      { status: 400 },
+    );
+  }
+  const { committee, year } = await findGfpsCommittee(academicYear, requested);
+  let gfps = committee ? [committee] : [];
 
   // Fallback for installs that predate the AY migration: surface the untagged
   // legacy committee instead of an empty page.
   let legacy = false;
-  if (!gfps.length) {
+  if (!gfps.length && !year.committees.length) {
     const untagged = await GFPS.find({
       $or: [
         { academic_year: { $exists: false } },
@@ -80,7 +95,40 @@ export async function GET(req) {
     active_year: activeYear,
     years,
     legacy,
+    /* The year's GFPS memos, newest first. Each says whether it has a
+       committee and whether it is the one in force, for the memo picker. */
+    memos: year.memos.map((m) => ({
+      _id: m._id,
+      number: m.number || "",
+      subject: m.subject || "",
+      date: m.date || null,
+      effectivity: m.effectivity || null,
+      has_committee: m.has_committee,
+      in_force: m.in_force,
+    })),
   });
+}
+
+/**
+ * Finds the committee a save goes to, creating it when the year has none yet.
+ *
+ * `issuance` names the committee the page is showing: a GFPS memo id, or null
+ * for a year with no memo. A memo id must belong to this year's GFPS memos, so
+ * a stale page cannot write into another year's or another module's memo.
+ */
+async function committeeForSave(academicYear, issuance) {
+  const ref = issuance ? String(issuance) : null;
+  if (ref) {
+    if (!mongoose.isValidObjectId(ref)) return { error: "issuance must be a memo id" };
+    const memo = await OrgIssuance.exists({
+      _id: ref,
+      scope: "gfps",
+      academic_year: academicYear,
+    });
+    if (!memo) return { error: `That memo is not a GFPS memo for AY ${academicYear}` };
+  }
+  const doc = await GFPS.findOne({ academic_year: academicYear, issuance_ref: ref });
+  return { doc, ref };
 }
 
 export async function POST(req) {
@@ -113,11 +161,29 @@ export async function POST(req) {
     });
   });
 
-  let doc = await GFPS.findOne({ academic_year: academicYear });
+  /* A request that names no committee saves to the one in force, which is
+     what the page shows by default. */
+  let issuance = body?.issuance;
+  if (!("issuance" in (body || {}))) {
+    const { year } = await findGfpsCommittee(academicYear);
+    issuance = year.inForce?.issuance_ref || null;
+  }
+  const target = await committeeForSave(academicYear, issuance);
+  if (target.error) {
+    return Response.json({ success: false, error: target.error }, { status: 400 });
+  }
+  delete body.issuance;
+  delete body.issuance_ref;
+
+  let doc = target.doc;
   const isCreate = !doc;
 
   if (!doc) {
-    doc = await GFPS.create({ ...body, academic_year: academicYear });
+    doc = await GFPS.create({
+      ...body,
+      academic_year: academicYear,
+      issuance_ref: target.ref,
+    });
   } else {
     /* Assign every named section rather than a hand-written list of fields.
        The previous version named each section individually, which meant any
@@ -165,7 +231,7 @@ export async function POST(req) {
     resource_type: "gfps",
     resource_id: doc._id,
     severity: "info",
-    metadata: { academic_year: academicYear },
+    metadata: { academic_year: academicYear, issuance: target.ref },
   });
 
   /* Respond with the document as re-read from disk, so the response matches what
@@ -200,15 +266,35 @@ export async function DELETE(req) {
   // Scoped delete: never wipe other years' committees.
   const result = await GFPS.deleteMany({ academic_year: academicYear });
 
+  /* The year's GFPS memos go with it: each one only exists to constitute a
+     committee that no longer exists. Files are removed after the rows, so a
+     failed delete never leaves a memo pointing at a missing file. */
+  const memos = await OrgIssuance.find({ scope: "gfps", academic_year: academicYear })
+    .select("file.key")
+    .lean();
+  const memoResult = await OrgIssuance.deleteMany({
+    scope: "gfps",
+    academic_year: academicYear,
+  });
+  for (const memo of memos) {
+    if (!memo.file?.key) continue;
+    try {
+      await deleteFileFromBucket(memo.file.key);
+    } catch (err) {
+      console.error("GFPS year delete: memo file not deleted", err);
+    }
+  }
+
   await logActivity({
     req,
     action: "GFPS_YEAR_DELETE",
-    description: `Deleted GFPS committee for ${academicYear} (${result.deletedCount} record(s))`,
+    description: `Deleted GFPS committee for ${academicYear} (${result.deletedCount} record(s), ${memoResult.deletedCount} memo(s))`,
     resource_type: "gfps",
     severity: "critical",
     metadata: {
       academic_year: academicYear,
       deleted_count: result.deletedCount,
+      deleted_memos: memoResult.deletedCount,
     },
   });
 

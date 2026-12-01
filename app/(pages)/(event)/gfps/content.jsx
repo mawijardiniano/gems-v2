@@ -5,7 +5,7 @@ import { useSelector } from "react-redux";
 import PrintGFPS from "../components/Print/PrintGFPS";
 import EditMemberModal from "./components/EditMemberModal";
 import SectionCard from "./components/SectionCard";
-import IssuanceCard from "./components/IssuanceCard";
+import OrgMemosCard from "../components/OrgMemosCard";
 import { EmptyState, LoadingSkeleton } from "./components/ui";
 import {
   SECTIONS,
@@ -28,6 +28,28 @@ import Button from "@/components/ui/Button";
 const DEFAULT_ADD_SECTION =
   SECTIONS.find((s) => !SECTION_BEHAVIOR[s.key]?.isSingle)?.key ??
   SECTIONS[0].key;
+
+/* The page's GFPS read: one year, and optionally one memo's committee. */
+const gfpsUrl = (year, issuance) =>
+  `/api/gfps?academic_year=${encodeURIComponent(year)}` +
+  (issuance ? `&issuance=${encodeURIComponent(issuance)}` : "");
+
+/* "SO No. 045 s.2026 (effective Aug 4, 2026)" for the memo picker. */
+const memoLabel = (memo) => {
+  if (!memo) return "";
+  const name = memo.number || "Memo with no number";
+  const when = memo.effectivity || memo.date;
+  if (!when) return name;
+  const d = new Date(when);
+  if (Number.isNaN(d.getTime())) return name;
+  const day = d.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return `${name} (effective ${day})`;
+};
 
 export default function GFPSManager() {
   const [section, setSection] = useState(SECTIONS[0].key);
@@ -57,12 +79,26 @@ export default function GFPSManager() {
   const [copying, setCopying] = useState(false);
   const [notice, setNotice] = useState("");
   const [isLegacy, setIsLegacy] = useState(false);
+  /* A year holds one committee per GFPS memo. `memos` comes with each load
+     (newest first, flagged `in_force` / `has_committee`); `selectedIssuance`
+     picks an earlier memo's committee, "" meaning the one in force. */
+  const [memos, setMemos] = useState([]);
+  const [selectedIssuance, setSelectedIssuance] = useState("");
+  /* Earlier memos open read-only, so a correction to history is deliberate. */
+  const [editEarlier, setEditEarlier] = useState(false);
   const role = useSelector((state) => state.auth.role);
 
   const isArchived = Boolean(
     activeYear && academicYear && academicYear !== activeYear,
   );
-  const canEdit = role !== "gad coordinator" && !isArchived;
+  const canEditYear = role !== "gad coordinator" && !isArchived;
+  const inForceId = memos.find((m) => m.in_force)?._id || "";
+  const viewedMemo = gfps?.issuance_ref
+    ? memos.find((m) => m._id === String(gfps.issuance_ref)) || null
+    : null;
+  const viewingEarlier = Boolean(viewedMemo && viewedMemo._id !== inForceId);
+  const canEdit = canEditYear && (!viewingEarlier || editEarlier);
+  const memoOptions = memos.filter((m) => m.has_committee);
 
   useEffect(() => {
     setExecRoles((prev) => {
@@ -105,11 +141,10 @@ export default function GFPSManager() {
     async function fetchGfps() {
       setLoadingGfps(true);
       try {
-        const res = await fetch(
-          `/api/gfps?academic_year=${encodeURIComponent(academicYear)}`,
-        );
+        const res = await fetch(gfpsUrl(academicYear, selectedIssuance));
         const data = await res.json();
         setGfps(data.data && data.data[0] ? data.data[0] : {});
+        setMemos(Array.isArray(data.memos) ? data.memos : []);
         setIsLegacy(Boolean(data.legacy));
         if (Array.isArray(data.years) && data.years.length) {
           setYearOptions((prev) =>
@@ -124,7 +159,7 @@ export default function GFPSManager() {
       }
     }
     fetchGfps();
-  }, [academicYear]);
+  }, [academicYear, selectedIssuance]);
 
   /* Resolves one selection key to the member row the API stores.
    *
@@ -138,16 +173,15 @@ export default function GFPSManager() {
     [],
   );
 
-  async function fetchGfps(year) {
+  async function fetchGfps(year, issuance = selectedIssuance) {
     const target = year || academicYear;
     if (!target) return;
     setLoadingGfps(true);
     try {
-      const res = await fetch(
-        `/api/gfps?academic_year=${encodeURIComponent(target)}`,
-      );
+      const res = await fetch(gfpsUrl(target, issuance));
       const data = await res.json();
       setGfps(data.data && data.data[0] ? data.data[0] : {});
+      setMemos(Array.isArray(data.memos) ? data.memos : []);
       setIsLegacy(Boolean(data.legacy));
     } finally {
       setLoadingGfps(false);
@@ -398,6 +432,34 @@ export default function GFPSManager() {
     setShowModal(true);
   };
 
+  /* After a memo is added or removed the committees change, so the page goes
+     back to the one in force and says what happened to the member list. */
+  const handleMemosChanged = async (result) => {
+    if (result.action === "update") {
+      await fetchGfps(academicYear, selectedIssuance);
+      return;
+    }
+    if (result.action === "create") {
+      const c = result.committee;
+      if (c?.mode === "copied") {
+        setNotice(
+          `Copied ${c.copied} member(s) from ${c.from || "the earlier memo"} into the new memo's committee. Edit what this memo changed.`,
+        );
+      } else if (c?.mode === "attached") {
+        setNotice(
+          `The ${c.copied} member(s) already encoded for AY ${academicYear} are now the committee under this memo.`,
+        );
+      }
+    } else if (result.action === "remove" && result.committee === "kept") {
+      setNotice(
+        "The memo was removed. Its members were kept because it held the year's only committee.",
+      );
+    }
+    setEditEarlier(false);
+    setSelectedIssuance("");
+    await fetchGfps(academicYear, "");
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -440,6 +502,11 @@ export default function GFPSManager() {
       const payload = {
         ...behavior.buildPayload(resolvedOfficials, execRoles),
         academic_year: academicYear,
+        /* The committee on screen: its memo, or for a year whose memos have
+           no committee yet, the newest memo (null when there is no memo). */
+        issuance: gfps?._id
+          ? gfps.issuance_ref || null
+          : selectedIssuance || memos[0]?._id || null,
       };
 
       /* The save target is decided by `resolveSaveRequest`, which refuses to
@@ -531,7 +598,12 @@ export default function GFPSManager() {
                   <select
                     id="gfps-year"
                     value={academicYear}
-                    onChange={(e) => setAcademicYear(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedIssuance("");
+                      setEditEarlier(false);
+                      setNotice("");
+                      setAcademicYear(e.target.value);
+                    }}
                     className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
                   >
                     {yearOptions.map((y) => (
@@ -550,6 +622,37 @@ export default function GFPSManager() {
                       Active
                     </span>
                   )}
+                </div>
+              )}
+              {memoOptions.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <label
+                    htmlFor="gfps-memo"
+                    className="text-xs font-medium text-fg-muted"
+                  >
+                    Committee under
+                  </label>
+                  <select
+                    id="gfps-memo"
+                    value={
+                      gfps?.issuance_ref ? String(gfps.issuance_ref) : inForceId
+                    }
+                    onChange={(e) => {
+                      setEditEarlier(false);
+                      setNotice("");
+                      setSelectedIssuance(
+                        e.target.value === inForceId ? "" : e.target.value,
+                      );
+                    }}
+                    className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
+                  >
+                    {memoOptions.map((m) => (
+                      <option key={m._id} value={m._id}>
+                        {memoLabel(m)}
+                        {m.in_force ? " (In force)" : ""}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
             </div>
@@ -593,6 +696,27 @@ export default function GFPSManager() {
           )}
         </div>
       </div>
+
+      {viewingEarlier && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-secondary-200 bg-secondary-50 text-secondary-700 text-sm">
+          <span>
+            Viewing the committee under {memoLabel(viewedMemo)}, an earlier
+            memo.{" "}
+            {editEarlier
+              ? "Changes here correct that memo's record."
+              : "It is read-only so the record of that memo stays as issued."}
+          </span>
+          {canEditYear && !editEarlier && (
+            <Button
+              variant="secondary"
+              className="shrink-0"
+              onClick={() => setEditEarlier(true)}
+            >
+              Edit anyway
+            </Button>
+          )}
+        </div>
+      )}
 
       {isArchived && (
         <div className="flex items-center gap-3 p-4 rounded-xl border border-secondary-200 bg-secondary-50 text-secondary-700 text-sm">
@@ -666,17 +790,21 @@ export default function GFPSManager() {
         />
       )}
 
-      {/* The year's constituting memorandum / special order. Shown even before
-          any member is encoded: the issuance usually comes first. */}
-      {!loadingGfps && academicYear && (
-        <IssuanceCard
+      {/* The year's memoranda / special orders. Shown even before any member
+          is encoded: the memo usually comes first. Each memo keeps its own
+          committee, so adding one starts from the committee it amends. */}
+      {academicYear && (
+        <OrgMemosCard
+          scope="gfps"
+          title="GFPS memoranda"
           academicYear={academicYear}
-          issuance={gfps?.issuance}
-          canEdit={canEdit}
-          onSaved={() => {
-            showToast("Issuance saved.", "success");
-            fetchGfps(academicYear);
-          }}
+          canEdit={canEditYear}
+          onToast={showToast}
+          description={`Memorandum or special order constituting the GFPS for AY ${academicYear}. When the committee is amended, add the new memo: it starts from the current committee, and the earlier memo's committee stays on record.`}
+          removeMessage={(memo) =>
+            `${memo.number || "This memo"}, its attached file and the committee recorded under it will be deleted. If it holds the year's only committee, the members are kept.`
+          }
+          onChanged={handleMemosChanged}
         />
       )}
 

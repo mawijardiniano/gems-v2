@@ -2,14 +2,22 @@ import mongoose from "mongoose";
 import "./user.js";
 
 /* The memoranda / special orders behind an organizational-structure page
-   (University Officials, GAD Coordinators) for one academic year.
+   (University Officials, GAD Coordinators, GFPS) for one academic year.
 
    Unlike the GFPS issuance (one per year, stored on the GFPS document), these
    pages can be re-issued within a year: a new memo amends or replaces the
    earlier one when someone is reassigned. So each memo is its own row, and a
    year may hold several. The newest by effectivity (then date issued) is the
-   one in force; the rest stay on record as history. */
-export const ORG_ISSUANCE_SCOPES = ["university-officials", "gad-coordinators"];
+   one in force; the rest stay on record as history.
+
+   For "gfps" each memo also owns a GFPS document (`GFPS.issuance_ref`): the
+   whole committee as that memo constituted it, so an amending memo does not
+   overwrite the committee the earlier memo recorded. */
+export const ORG_ISSUANCE_SCOPES = [
+  "university-officials",
+  "gad-coordinators",
+  "gfps",
+];
 
 const OrgIssuanceSchema = new mongoose.Schema(
   {
