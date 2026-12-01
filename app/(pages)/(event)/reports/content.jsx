@@ -161,6 +161,26 @@ const REPORT_TYPES = [
     label: "University Officials Changes in a Period",
     mode: "download",
   },
+  {
+    value: "person-history",
+    label: "University Officials Person History",
+    mode: "download",
+  },
+  {
+    value: "gfps-designation",
+    label: "GFPS by Designation",
+    mode: "download",
+  },
+  {
+    value: "gfps-years",
+    label: "GFPS Year-to-Year",
+    mode: "download",
+  },
+  {
+    value: "gfps-change-log",
+    label: "GFPS Change Log (Admin, GAD Focal Person)",
+    mode: "download",
+  },
 ];
 
 /* Live sex-disaggregated PDF. The API locks scoped roles (Dean, GAD
@@ -269,6 +289,8 @@ export default function ReportsContent({ scopeCollege = "" }) {
   const [rangeFrom, setRangeFrom] = useState("");
   const [rangeTo, setRangeTo] = useState("");
   const [officeAsOf, setOfficeAsOf] = useState("");
+  /* GFPS Year-to-Year: how many academic years, ending with the one picked. */
+  const [gfpsSpan, setGfpsSpan] = useState("3");
   useEffect(() => {
     setRangeFrom("");
     setRangeTo("");
@@ -531,7 +553,11 @@ export default function ReportsContent({ scopeCollege = "" }) {
             ? `&issuance=${encodeURIComponent(officialMemo)}`
             : "";
         endpoint = `/api/reports/officials-as-of?year=${encodeURIComponent(year)}${memoParam}`;
-      } else if (type === "seat-history" || type === "officials-changes") {
+      } else if (
+        type === "seat-history" ||
+        type === "officials-changes" ||
+        type === "person-history"
+      ) {
         /* The filters' dates apply when this is the report type there; the
            quick-download list uses the whole academic year. */
         const own = reportType === type;
@@ -543,6 +569,11 @@ export default function ReportsContent({ scopeCollege = "" }) {
         const asOf =
           reportType === type && officeAsOf ? `&as_of=${officeAsOf}` : "";
         endpoint = `/api/reports/officials-by-office?year=${encodeURIComponent(year)}${asOf}`;
+      } else if (type === "gfps-designation" || type === "gfps-change-log") {
+        endpoint = `/api/reports/${type}?year=${encodeURIComponent(year)}`;
+      } else if (type === "gfps-years") {
+        const span = reportType === type ? `&span=${gfpsSpan}` : "";
+        endpoint = `/api/reports/gfps-years?year=${encodeURIComponent(year)}${span}`;
       }
 
       const res = await axios.get(endpoint, { responseType: "blob" });
@@ -572,6 +603,10 @@ export default function ReportsContent({ scopeCollege = "" }) {
         "officials-by-office": `officials-by-office-${year}.pdf`,
         "seat-history": `seat-history-${year}.pdf`,
         "officials-changes": `officials-changes-${year}.pdf`,
+        "person-history": `person-history-${year}.pdf`,
+        "gfps-designation": `gfps-by-designation-${year}.pdf`,
+        "gfps-years": `gfps-year-to-year-${year}.pdf`,
+        "gfps-change-log": `gfps-change-log-${year}.pdf`,
       };
       const filename =
         (res.headers?.["content-disposition"] || "").split("filename=")[1] ||
@@ -588,7 +623,12 @@ export default function ReportsContent({ scopeCollege = "" }) {
       setError(
         type === LIVE_SEX_DISAGGREGATED && err?.response?.status === 404
           ? "No live records found for this scope yet."
-          : (type === "gfps-composition" || type === "gfps-compliance") &&
+          : type === "gfps-change-log" && err?.response?.status === 403
+            ? "Only Admin and GAD Focal Person can download the GFPS Change Log."
+          : (type === "gfps-composition" ||
+              type === "gfps-compliance" ||
+              type === "gfps-designation" ||
+              type === "gfps-years") &&
               err?.response?.status === 404
             ? "No GFPS recorded for this academic year."
             : type === "gfps-memo-history" && err?.response?.status === 404
@@ -597,7 +637,7 @@ export default function ReportsContent({ scopeCollege = "" }) {
                 ? "No University Officials memo recorded for this academic year."
                 : type === "officials-as-of" && err?.response?.status === 400
                   ? "That memo has no effectivity or date issued. Add one on the University Officials page."
-                  : ["seat-history", "officials-changes", "officials-by-office"].includes(type) &&
+                  : ["seat-history", "officials-changes", "officials-by-office", "person-history"].includes(type) &&
                       err?.response?.status === 400
                     ? "Check the dates: they must be valid, and To cannot be before From."
                     : "Could not generate the report. Please try again.",
@@ -908,7 +948,32 @@ export default function ReportsContent({ scopeCollege = "" }) {
             </div>
           )}
 
-          {(reportType === "seat-history" || reportType === "officials-changes") && (
+          {reportType === "gfps-years" && (
+            <div>
+              <label
+                htmlFor="report-gfps-span"
+                className="text-sm font-medium text-fg-3 mb-1 block"
+              >
+                Years
+              </label>
+              <select
+                id="report-gfps-span"
+                value={gfpsSpan}
+                onChange={(e) => setGfpsSpan(e.target.value)}
+                className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-fg-3 hover:border-line-strong focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
+              >
+                {["1", "2", "3", "4", "5"].map((n) => (
+                  <option key={n} value={n}>
+                    {n === "1" ? "This year only" : `${n} years, ending with this one`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {(reportType === "seat-history" ||
+            reportType === "officials-changes" ||
+            reportType === "person-history") && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label
