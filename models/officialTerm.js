@@ -47,6 +47,21 @@ const officialTermSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    /* The memos (OrgIssuance, scope "university-officials") behind this term:
+       the one that designated the holder, and the one that ended the
+       designation. Optional: a change can happen before its memo arrives, and
+       terms carried over from the yearly snapshots have none. When a memo is
+       given, the term's date defaults to its effectivity. */
+    startIssuance: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "OrgIssuance",
+      default: null,
+    },
+    endIssuance: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "OrgIssuance",
+      default: null,
+    },
   },
   { timestamps: true },
 );

@@ -94,6 +94,7 @@ export const LONG_RETENTION_ACTIONS = [
   "GFP_MEMBER_UPDATE",
   "OFFICIAL_VACATE",
   "OFFICIAL_ASSIGN",
+  "OFFICIAL_SUCCEED",
 
   /* The integration pipeline: migration writes into the register of record. */
   "IMPORT_BATCH_FETCH",

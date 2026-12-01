@@ -128,10 +128,14 @@ export function isTermInAcademicYear(row, academicYear) {
  * field was `null` and `official_text` carried a typed name.
  *
  * @param {string} academicYear e.g. "2026-2027"
+ * @param {Date|string|null} [asOf] read the roster at this instant instead of
+ *   the year's opening (1 August). Terms now start and end on a memo's real
+ *   date, so a successor designated in January only appears from January on.
  * @returns {Array|null} pipeline, or null when the year is malformed
  */
-export function rosterPipeline(academicYear) {
-  const filter = termOverlapFilter(academicYear);
+export function rosterPipeline(academicYear, asOf = null) {
+  if (!academicYearAsOf(academicYear)) return null;
+  const filter = asOf ? termAsOfFilter(asOf) : termOverlapFilter(academicYear);
   if (!filter) return null;
   return [
     { $match: filter },
@@ -156,10 +160,13 @@ export function rosterPipeline(academicYear) {
       },
     },
     { $unwind: { path: "$__official", preserveNullAndEmptyArrays: true } },
+    ...memoLookups("startIssuance", "endIssuance"),
     {
       $project: {
         _id: 1,
         academic_year: { $literal: academicYear },
+        start_memo: memoProjection("__startMemo"),
+        end_memo: memoProjection("__endMemo"),
         header: "$__position.header",
         name: "$__position.name",
         official: "$__official._id",
@@ -176,6 +183,36 @@ export function rosterPipeline(academicYear) {
     { $sort: { header: 1, name: 1 } },
   ];
 }
+
+/* Joins a term's start and end memos so rows can say "per SO No. 052". */
+function memoLookups(startField, endField) {
+  const lookup = (localField, as) => ({
+    $lookup: {
+      from: "orgissuances",
+      localField,
+      foreignField: "_id",
+      as,
+      pipeline: [{ $project: { number: 1, effectivity: 1, date: 1 } }],
+    },
+  });
+  return [lookup(startField, "__startMemo"), lookup(endField, "__endMemo")];
+}
+
+/* The first joined memo, or null when the term has none. */
+const memoProjection = (field) => ({
+  $ifNull: [{ $arrayElemAt: [`$${field}`, 0] }, null],
+});
+
+/** A memo as rows carry it: `{ _id, number, effectivity, date }` or null. */
+const memoRef = (memo) =>
+  memo
+    ? {
+        _id: memo._id,
+        number: memo.number || "",
+        effectivity: memo.effectivity || null,
+        date: memo.date || null,
+      }
+    : null;
 
 /**
  * Maps one aggregation row onto the legacy document shape, renaming the seat
@@ -206,6 +243,9 @@ export function toRosterRow(row) {
     status: row.status || "substantive",
     startDate: row.startDate ?? null,
     endDate: row.endDate ?? null,
+    // The memos that started / ended the term, when recorded.
+    start_memo: memoRef(row.start_memo),
+    end_memo: memoRef(row.end_memo),
   };
 }
 
@@ -277,9 +317,12 @@ export function seatHistoryPipeline({ header, name } = {}) {
       },
     },
     { $unwind: { path: "$__official", preserveNullAndEmptyArrays: true } },
+    ...memoLookups("__terms.startIssuance", "__terms.endIssuance"),
     {
       $project: {
         _id: "$__terms._id",
+        start_memo: memoProjection("__startMemo"),
+        end_memo: memoProjection("__endMemo"),
         header: 1,
         name: 1,
         official: "$__official._id",
@@ -321,6 +364,8 @@ export function toHistoryEntry(row) {
        phantom "Current" badge next to an empty name. */
     isOpen: Boolean(row.isOpen) || Boolean(start && !end),
     academic_year: start ? academicYearForStart(start) : null,
+    start_memo: memoRef(row.start_memo),
+    end_memo: memoRef(row.end_memo),
   };
 }
 
