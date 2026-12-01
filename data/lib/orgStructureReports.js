@@ -220,3 +220,397 @@ export function buildGfpsCompositionPdf({ year, gfps }) {
   drawFooter(doc, pageWidth, pageHeight);
   return doc.output("arraybuffer");
 }
+
+/* ------------------------------------------------------------------ */
+/* Shared: dates and spans                                            */
+/* ------------------------------------------------------------------ */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A UTC-midnight Date from a Date or ISO string; null when empty or bad. */
+function utcDay(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+/** "Jan 10, 2027"; "" when empty. Term and memo dates are UTC midnight. */
+export function reportDate(value) {
+  const d = utcDay(value);
+  return d
+    ? d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })
+    : "";
+}
+
+/** Whole days from `start` to `end`, both included. */
+const daysBetween = (start, end) => Math.round((end - start) / DAY_MS) + 1;
+
+/** "4 days", "3 mos", "2.4 yrs" for a number of days. */
+export function spanLabel(days) {
+  if (!Number.isFinite(days) || days <= 0) return "—";
+  if (days < 60) return `${days} day${days === 1 ? "" : "s"}`;
+  if (days < 365) return `${Math.round(days / 30.44)} mos`;
+  return `${(days / 365.25).toFixed(1)} yrs`;
+}
+
+const TEMPORARY = new Set(["acting", "interim"]);
+
+/* ------------------------------------------------------------------ */
+/* Position History                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The rows of one seat's history, newest first, with the gaps where nobody
+ * held it, plus the summary line.
+ *
+ * Pure: takes the seat-history entries (data/lib/officialsTermsQuery.js
+ * toHistoryEntry, earliest first) and the day the report is "as of".
+ *
+ * A gap is a day not covered by any term between the first start and `asOf`
+ * (terms can overlap: an acting holder beside a concurrent one). A seat whose
+ * last term has ended shows as vacant up to `asOf`.
+ */
+export function positionHistoryRows(entries, asOf = new Date()) {
+  const today = utcDay(asOf) || utcDay(new Date());
+  const terms = (Array.isArray(entries) ? entries : [])
+    .map((e) => ({ ...e, start: utcDay(e.startDate), end: utcDay(e.endDate) }))
+    .filter((e) => e.start)
+    .sort((a, b) => a.start - b.start);
+
+  const rows = [];
+  let coveredTo = null; // last day held by someone so far
+  for (const t of terms) {
+    if (coveredTo && t.start - coveredTo > DAY_MS) {
+      const from = new Date(coveredTo.getTime() + DAY_MS);
+      const to = new Date(t.start.getTime() - DAY_MS);
+      rows.push({ vacant: true, start: from, end: to, days: daysBetween(from, to) });
+    }
+    const until = t.end || today;
+    rows.push({
+      vacant: false,
+      name: t.official_text || "",
+      sex: t.sex || "unspecified",
+      status: t.status || "substantive",
+      start: t.start,
+      end: t.end,
+      open: !t.end,
+      days: daysBetween(t.start, until),
+      startMemo: t.start_memo?.number || "",
+      endMemo: t.end_memo?.number || "",
+    });
+    if (!coveredTo || until > coveredTo) coveredTo = until;
+  }
+  if (coveredTo && today - coveredTo >= DAY_MS) {
+    const from = new Date(coveredTo.getTime() + DAY_MS);
+    rows.push({ vacant: true, start: from, end: null, open: true, days: daysBetween(from, today) });
+  }
+
+  const held = rows.filter((r) => !r.vacant);
+  const people = new Map();
+  held.forEach((r) => {
+    const key = r.name.trim().toLowerCase();
+    if (key && !people.has(key)) people.set(key, r.sex);
+  });
+  const sexes = countOfficialsBySex([...people.values()].map((sex) => ({ sex })));
+  const summary = {
+    people: people.size,
+    terms: held.length,
+    female: sexes.female,
+    male: sexes.male,
+    unspecified: sexes.unspecified,
+    vacantDays: rows.filter((r) => r.vacant).reduce((n, r) => n + r.days, 0),
+    temporaryDays: held.filter((r) => TEMPORARY.has(r.status)).reduce((n, r) => n + r.days, 0),
+  };
+
+  return { rows: rows.reverse(), summary };
+}
+
+/**
+ * Position History: everyone who has held one seat, newest first, with the
+ * time it stood vacant and the time it was held by an acting holder.
+ *
+ * @param {{ seat: { header: string, name: string }, entries: Array, asOf?: Date }} input
+ * @returns {ArrayBuffer}
+ */
+export function buildPositionHistoryPdf({ seat, entries, asOf = new Date() }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const { rows, summary } = positionHistoryRows(entries, asOf);
+
+  let y = drawTitle(doc, pageWidth, "POSITION HISTORY", [
+    seat?.name || "",
+    `${seat?.header || ""} · as of ${reportDate(asOf)}`,
+  ]);
+
+  const memoCell = (r) =>
+    [r.startMemo && `From: ${r.startMemo}`, r.endMemo && `To: ${r.endMemo}`]
+      .filter(Boolean)
+      .join("\n");
+
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["#", "Holder", "Sex", "Status", "From", "To", "Tenure", "Memo"]],
+    body: rows.length
+      ? rows.map((r, i) =>
+          r.vacant
+            ? [
+                i + 1,
+                { content: "(Vacant)", styles: { fontStyle: "italic" } },
+                "—",
+                "—",
+                reportDate(r.start),
+                r.end ? reportDate(r.end) : "present",
+                spanLabel(r.days),
+                "",
+              ]
+            : [
+                i + 1,
+                r.name || "—",
+                sexLabel(r.sex),
+                STATUS_LABELS[r.status] || "Substantive",
+                reportDate(r.start),
+                r.open ? "present" : reportDate(r.end),
+                spanLabel(r.days),
+                memoCell(r),
+              ],
+        )
+      : [[{ content: "No one has held this seat yet.", colSpan: 8, styles: { halign: "center", fontStyle: "italic" } }]],
+    columnStyles: {
+      0: { halign: "center", cellWidth: 8 },
+      2: { halign: "center", cellWidth: 16 },
+      6: { halign: "center", cellWidth: 18 },
+      7: { cellWidth: 40 },
+    },
+  });
+  y = doc.lastAutoTable.finalY + 6;
+
+  doc.setFont("times", "bold");
+  doc.setFontSize(9.5);
+  doc.text(
+    `Held by ${summary.people} ${summary.people === 1 ? "person" : "people"} · ${summary.terms} term${summary.terms === 1 ? "" : "s"} · Female ${summary.female}, Male ${summary.male}${summary.unspecified ? `, not set ${summary.unspecified}` : ""}`,
+    M,
+    y,
+  );
+  doc.setFont("times", "normal");
+  doc.text(
+    `Time vacant: ${spanLabel(summary.vacantDays)} · Time under an acting holder: ${spanLabel(summary.temporaryDays)}`,
+    M,
+    y + 5,
+  );
+  drawNote(
+    doc,
+    "Terms carried over from the yearly records start on Aug 1 and end on Jul 31, not on the real appointment dates.",
+    y + 11,
+  );
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* GFPS Compliance Checklist                                          */
+/* ------------------------------------------------------------------ */
+
+const sectionRows = (g, sec) => {
+  const raw = sec.single
+    ? g[sec.key] ? [g[sec.key]] : []
+    : sec.key === "secretariat"
+      ? g.secretariat || []
+      : g[sec.key]?.members || [];
+  return raw.filter(
+    (m) => String(m?.official_text || "").trim() || String(m?.position_title || "").trim(),
+  );
+};
+
+/**
+ * The checklist for one GFPS committee. Pure, so tests can call it.
+ *
+ * - "fix": something required is missing.
+ * - "review": not necessarily wrong (a seat the memo created may not be filled
+ *   yet; an earlier memo may predate scanning) but worth a look.
+ *
+ * @param {{ gfps: object|null, memo: object|null, memos?: Array }} input
+ *   `memo` is the memo this committee belongs to; `memos` all of the year's
+ *   GFPS memos (for the earlier-memo check).
+ * @returns {{ checks: Array<{group, label, status, detail}>,
+ *            vacant: Array<{section, seat}>, sexNotSet: Array<{section, name, seat}> }}
+ */
+export function gfpsComplianceChecks({ gfps, memo, memos = [] }) {
+  const g = gfps || {};
+  const checks = [];
+  const add = (group, label, ok, detail, failStatus = "fix") =>
+    checks.push({ group, label, status: ok ? "pass" : failStatus, detail });
+
+  /* Memo */
+  add("Memo", "Memo recorded for this committee", Boolean(memo), memo ? memo.number || "Recorded, no number" : "No memo. Add the memorandum or special order on the GFPS page.");
+  const memoField = (label, value, shown) =>
+    add("Memo", label, Boolean(memo && value), memo ? (value ? shown : "Not set") : "No memo");
+  memoField("Memo number recorded", memo?.number, memo?.number);
+  memoField("Date issued recorded", memo?.date, reportDate(memo?.date));
+  memoField("Effectivity recorded", memo?.effectivity, reportDate(memo?.effectivity));
+  memoField("Scanned copy uploaded", memo?.file?.key, memo?.file?.name || "Uploaded");
+  const earlier = (memos || []).filter((m) => memo && String(m._id) !== String(memo._id));
+  const earlierNoFile = earlier.filter((m) => !m.file?.key);
+  add(
+    "Memo",
+    "Every earlier memo has its scanned copy",
+    earlierNoFile.length === 0,
+    earlier.length === 0
+      ? "No earlier memo this year"
+      : earlierNoFile.length
+        ? `Missing: ${earlierNoFile.map((m) => m.number || "memo with no number").join(", ")}`
+        : `${earlier.length} earlier memo(s), all with files`,
+    "review",
+  );
+
+  /* Structure */
+  const chair = g.chairOrHeadOfAgency;
+  const chairName = String(chair?.official_text || "").trim();
+  add("Structure", "Chair / Head of Agency named", Boolean(chairName), chairName || (String(chair?.position_title || "").trim() ? "Seat recorded, nobody named" : "Not recorded"));
+  const ec = sectionRows(g, { key: "executiveCommittee" });
+  const ecChairs = ec.filter((m) => m.role === "chair" && String(m.official_text || "").trim());
+  add(
+    "Structure",
+    "Executive Committee has one chair",
+    ecChairs.length === 1,
+    ecChairs.length === 0
+      ? "No chair marked"
+      : `${ecChairs.length} chair${ecChairs.length === 1 ? "" : "s"}, ${ec.length - ecChairs.length} other member(s)`,
+    ecChairs.length > 1 ? "review" : "fix",
+  );
+  const sections = GFPS_REPORT_SECTIONS.map((sec) => ({ ...sec, rows: sectionRows(g, sec) }));
+  const emptySections = sections.filter((s) => s.rows.length === 0);
+  add(
+    "Structure",
+    "Every section has members",
+    emptySections.length === 0,
+    emptySections.length
+      ? `Empty: ${emptySections.map((s) => s.label).join(", ")}`
+      : `${sections.length} of ${sections.length} sections`,
+  );
+
+  /* Membership */
+  const vacant = [];
+  const sexNotSet = [];
+  let named = 0;
+  sections.forEach((s) =>
+    s.rows.forEach((m) => {
+      const name = String(m.official_text || "").trim();
+      const seat = String(m.position_title || "").trim();
+      if (!name) {
+        vacant.push({ section: s.label, seat: seat || "—" });
+        return;
+      }
+      named += 1;
+      if (normalizeOfficialSex(m.sex) === "unspecified") {
+        sexNotSet.push({ section: s.label, name, seat: seat || "—" });
+      }
+    }),
+  );
+  add(
+    "Membership",
+    "No vacant memorandum seats",
+    vacant.length === 0,
+    vacant.length ? `${vacant.length} vacant (see A)` : "Every seat is filled",
+    "review",
+  );
+  add(
+    "Membership",
+    "Sex recorded for every member",
+    sexNotSet.length === 0,
+    sexNotSet.length ? `${sexNotSet.length} of ${named} not set (see B)` : `${named} of ${named} set`,
+  );
+
+  return { checks, vacant, sexNotSet };
+}
+
+const CHECK_STATUS = {
+  pass: { label: "PASS", color: [31, 122, 74] },
+  fix: { label: "FIX", color: [179, 38, 30] },
+  review: { label: "REVIEW", color: [154, 98, 0] },
+};
+
+/**
+ * GFPS Compliance Checklist: whether the committee's record is complete
+ * enough to stand behind (memo, structure, membership), with the vacant seats
+ * and the members whose sex is not recorded listed after.
+ *
+ * @param {{ year: number, gfps: object|null, memo: object|null, memos?: Array }} input
+ * @returns {ArrayBuffer}
+ */
+export function buildGfpsCompliancePdf({ year, gfps, memo, memos = [] }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const { checks, vacant, sexNotSet } = gfpsComplianceChecks({ gfps, memo, memos });
+
+  const memoLine = memo
+    ? [memo.number || "Memo with no number", memo.date ? `dated ${reportDate(memo.date)}` : ""]
+        .filter(Boolean)
+        .join(", ")
+    : "No memo recorded for this committee";
+  let y = drawTitle(doc, pageWidth, "GFPS COMPLIANCE CHECKLIST", [
+    `AY ${ayFromYear(year)}`,
+    `Per ${memoLine}`,
+  ]);
+
+  const count = (status) => checks.filter((c) => c.status === status).length;
+  doc.setFont("times", "bold");
+  doc.setFontSize(10);
+  doc.text(
+    `Result: ${count("pass")} of ${checks.length} checks pass · ${count("fix")} to fix · ${count("review")} to review`,
+    M,
+    y,
+  );
+  y += 3;
+
+  const body = [];
+  let group = "";
+  checks.forEach((c, i) => {
+    if (c.group !== group) {
+      group = c.group;
+      body.push([{ content: group, colSpan: 4, styles: { fontStyle: "bold", fillColor: [245, 245, 245] } }]);
+    }
+    body.push([i + 1, c.label, CHECK_STATUS[c.status].label, c.detail || ""]);
+  });
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["#", "Check", "Status", "Detail"]],
+    body,
+    columnStyles: { 0: { halign: "center", cellWidth: 8 }, 2: { halign: "center", cellWidth: 20, fontStyle: "bold" } },
+    didParseCell: (data) => {
+      if (data.section !== "body" || data.column.index !== 2) return;
+      const status = Object.values(CHECK_STATUS).find((s) => s.label === data.cell.raw);
+      if (status) data.cell.styles.textColor = status.color;
+    },
+  });
+  y = doc.lastAutoTable.finalY + 8;
+
+  y = drawHeading(doc, "A. Vacant seats", y);
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["Section", "Seat"]],
+    body: vacant.length
+      ? vacant.map((v) => [v.section, v.seat])
+      : [[{ content: "None", colSpan: 2, styles: { fontStyle: "italic" } }]],
+  });
+  y = doc.lastAutoTable.finalY + 8;
+
+  y = drawHeading(doc, 'B. Members with sex "Not set"', y);
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["Section", "Name", "Seat"]],
+    body: sexNotSet.length
+      ? sexNotSet.map((m) => [m.section, m.name, m.seat])
+      : [[{ content: "None", colSpan: 3, styles: { fontStyle: "italic" } }]],
+  });
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}

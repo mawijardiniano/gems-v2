@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { FaHistory, FaSpinner, FaUserTie } from "react-icons/fa";
+import { FaHistory, FaPrint, FaSpinner, FaUserTie } from "react-icons/fa";
 import { getOfficialPersonName } from "@/data/lib/universityOfficialsMerge";
 
 /**
@@ -57,11 +57,24 @@ export default function SeatHistoryPanel({ header, name }) {
 
   return (
     <div className="bg-subtle/70 border-t border-line-subtle px-6 py-4">
-      <div className="flex items-center gap-2 mb-3">
-        <FaHistory className="h-3.5 w-3.5 text-fg-muted" />
-        <h4 className="text-xs font-semibold text-fg-4 uppercase tracking-wider">
-          Tenure history — {name}
-        </h4>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <FaHistory className="h-3.5 w-3.5 text-fg-muted shrink-0" />
+          <h4 className="text-xs font-semibold text-fg-4 uppercase tracking-wider">
+            Tenure history — {name}
+          </h4>
+        </div>
+        {/* The same trail as a PDF, with vacant gaps and tenure totals. */}
+        {entries.length > 0 && (
+          <a
+            href={`/api/reports/position-history?header=${encodeURIComponent(header)}&name=${encodeURIComponent(name)}`}
+            download
+            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-secondary-700 bg-white border border-secondary-200 rounded-lg hover:bg-secondary-50 transition"
+          >
+            <FaPrint className="h-3 w-3" />
+            Print history
+          </a>
+        )}
       </div>
 
       {state.status === "loading" ? (
