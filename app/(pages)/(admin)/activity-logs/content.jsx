@@ -74,6 +74,7 @@ const ACTION_COLORS = {
   OFFICIAL_DELETE: "text-danger bg-red-100",
   OFFICIAL_ASSIGN: "text-orange-600 bg-orange-50",
   OFFICIAL_VACATE: "text-danger bg-red-100",
+  OFFICIAL_SUCCEED: "text-orange-600 bg-orange-50",
   OFFICIAL_COPY_FORWARD: "text-orange-600 bg-orange-50",
   OFFICIAL_ASSIGN_LEGACY: "text-orange-600 bg-orange-50",
   PROJECT_CREATE: "text-teal-600 bg-teal-50",

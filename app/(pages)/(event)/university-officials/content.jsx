@@ -24,6 +24,7 @@ import {
   FaSitemap,
   FaUsers,
   FaLink,
+  FaExchangeAlt,
 } from "react-icons/fa";
 import { useDialog } from "@/hooks/useDialog";
 import { useConfirm } from "@/components/ui/useConfirm";
@@ -73,6 +74,135 @@ const STATUS_BADGE = {
     cls: "bg-secondary-50 text-secondary-700",
   },
 };
+
+// ─── Memos and dates ───────────────────────────────────────────────
+/* Term dates are stored as UTC midnight, so they are read and written in UTC:
+   a local reading would show the day before in timezones behind UTC. */
+
+/** "2027-01-10" for a date input; "" when empty. */
+const inputDate = (value) => {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+};
+
+/** "Jan 10, 2027"; "" when empty. */
+const shortDate = (value) => {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+};
+
+/** The day a memo takes effect, as "YYYY-MM-DD": effectivity, else date issued. */
+const memoDay = (memo) => inputDate(memo?.effectivity || memo?.date);
+
+/** The day before a "YYYY-MM-DD" date, as "YYYY-MM-DD". */
+const dayBeforeInput = (day) => {
+  if (!day) return "";
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+
+const memoName = (memo) => memo?.number || "Memo with no number";
+
+/** Aug 1 and Jul 31 of an academic year "2026-2027", as "YYYY-MM-DD". */
+const yearBounds = (academicYear) => {
+  const start = Number(String(academicYear || "").slice(0, 4));
+  if (!Number.isFinite(start) || start < 1900) return null;
+  return { opens: `${start}-08-01`, closes: `${start + 1}-07-31` };
+};
+
+/**
+ * The day the chart opens on for a year: today for the active year (so a
+ * mid-year handover shows the current holder), the year's opening otherwise.
+ * "" means the year's opening, which is the API's default.
+ */
+const defaultAsOf = (academicYear, activeYear) => {
+  const bounds = yearBounds(academicYear);
+  const today = new Date().toISOString().slice(0, 10);
+  return bounds && academicYear === activeYear && today >= bounds.opens && today <= bounds.closes
+    ? today
+    : "";
+};
+
+/**
+ * A memo picker and a date, for when a designation starts or ends.
+ *
+ * Picking a memo fills the date with `fillDate(memo)` (its effective day, or
+ * the day before it for an end date); the date stays editable for a memo whose
+ * effectivity is not the day that applies.
+ */
+function MemoDateFields({
+  idPrefix,
+  memos,
+  memoId,
+  date,
+  onChange,
+  dateLabel,
+  hint,
+  required = false,
+  fillDate = memoDay,
+}) {
+  const field =
+    "w-full px-3 py-2.5 text-sm border border-line rounded-lg focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none transition bg-white";
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label
+          htmlFor={`${idPrefix}-memo`}
+          className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider"
+        >
+          Memo
+        </label>
+        <select
+          id={`${idPrefix}-memo`}
+          value={memoId || ""}
+          onChange={(e) => {
+            const memo = (memos || []).find((m) => m._id === e.target.value);
+            onChange({
+              issuance_id: e.target.value || null,
+              ...(memo && fillDate(memo) ? { date: fillDate(memo) } : {}),
+            });
+          }}
+          className={field}
+        >
+          <option value="">No memo</option>
+          {(memos || []).map((m) => (
+            <option key={m._id} value={m._id}>
+              {memoName(m)}
+              {memoDay(m) ? ` (effective ${shortDate(memoDay(m))})` : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label
+          htmlFor={`${idPrefix}-date`}
+          className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider"
+        >
+          {dateLabel}
+        </label>
+        <input
+          id={`${idPrefix}-date`}
+          type="date"
+          value={date || ""}
+          required={required}
+          onChange={(e) => onChange({ date: e.target.value })}
+          className={field}
+        />
+      </div>
+      {hint && <p className="sm:col-span-2 -mt-1 text-xs text-fg-muted">{hint}</p>}
+    </div>
+  );
+}
 
 // ─── Header presentation ───────────────────────────────────────────
 const HEADER_ICONS = {
@@ -360,6 +490,7 @@ function OfficialModal({
   onAddOffice,
   assignedCounts,
   officeBusy,
+  memos,
 }) {
   const titleId = useId();
   const dialogRef = useDialog(onClose);
@@ -367,6 +498,10 @@ function OfficialModal({
   if (!open) return null;
 
   const isEdit = mode === "edit";
+  /* Replace hands the seat to a new holder: the current term ends the day
+     before the new one starts. The seat is fixed, like in edit. */
+  const isReplace = mode === "replace";
+  const seatFixed = isEdit || isReplace;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
@@ -383,18 +518,26 @@ function OfficialModal({
               <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-secondary-500 to-secondary-600 flex items-center justify-center shadow-sm">
                 {isEdit ? (
                   <FaEdit className="h-4 w-4 text-white" />
+                ) : isReplace ? (
+                  <FaExchangeAlt className="h-4 w-4 text-white" />
                 ) : (
                   <FaUserPlus className="h-4 w-4 text-white" />
                 )}
               </div>
               <div>
                 <h2 id={titleId} className="text-base font-semibold text-fg">
-                  {isEdit ? "Edit Official" : "Assign Official"}
+                  {isEdit
+                    ? "Edit Official"
+                    : isReplace
+                      ? "Replace Holder"
+                      : "Assign Official"}
                 </h2>
                 <p className="text-xs text-fg-muted">
                   {isEdit
-                    ? "Correct the name or status. For a new holder, vacate the seat, then assign."
-                    : "Pick a seat from the MarSU chart, then the person who fills it"}
+                    ? "Correct the name, status or start. For a new holder, use Replace."
+                    : isReplace
+                      ? "The current holder's term ends the day before the new holder starts."
+                      : "Pick a seat from the MarSU chart, then the person who fills it"}
                 </p>
               </div>
             </div>
@@ -417,7 +560,7 @@ function OfficialModal({
             </div>
           )}
 
-          {isEdit ? (
+          {seatFixed ? (
             <div>
               <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
                 Seat
@@ -425,7 +568,12 @@ function OfficialModal({
               <div className="w-full px-3 py-2.5 text-sm border border-line rounded-lg bg-subtle text-fg-3">
                 {form.name || ""}
               </div>
-              <p className="mt-1.5 text-xs text-fg-muted">{form.header}</p>
+              <p className="mt-1.5 text-xs text-fg-muted">
+                {form.header}
+                {isReplace && form.currentHolder
+                  ? ` · Current holder: ${form.currentHolder}`
+                  : ""}
+              </p>
             </div>
           ) : (
             <>
@@ -479,7 +627,7 @@ function OfficialModal({
 
           <div>
             <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-              Official (search an employee or type a name)
+              {isReplace ? "New holder" : "Official"} (search an employee or type a name)
             </label>
             <PersonSearchField
               value={form.official_text}
@@ -554,6 +702,27 @@ function OfficialModal({
             </select>
           </div>
 
+          {/* When the designation took effect, and the memo behind it. */}
+          <MemoDateFields
+            idPrefix="official-start"
+            memos={memos}
+            memoId={form.issuance_id}
+            date={form.startDate}
+            onChange={(patch) => {
+              if ("issuance_id" in patch) onFormChange("issuance_id", patch.issuance_id);
+              if ("date" in patch) onFormChange("startDate", patch.date);
+            }}
+            dateLabel={isEdit ? "Started" : "Starts"}
+            required={isReplace}
+            hint={
+              isReplace
+                ? "Pick the memo, or enter the day the new holder starts."
+                : isEdit
+                  ? "Correct the start date or the memo that designated this holder."
+                  : "Leave both blank to start the term when the academic year opened (August 1)."
+            }
+          />
+
           <div className="flex justify-end gap-3 pt-2 border-t border-line-subtle">
             <Button
               variant="secondary"
@@ -571,7 +740,147 @@ function OfficialModal({
                 ? "Saving..."
                 : isEdit
                   ? "Save Changes"
-                  : "Assign Official"}
+                  : isReplace
+                    ? "Replace Holder"
+                    : "Assign Official"}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─── Vacate Modal ──────────────────────────────────────────────────
+/**
+ * Vacating a seat, with when the holder left.
+ *
+ * "On a date" closes the term on that day (from a memo or typed), and the
+ * person stays in the seat's history until then. "Before this academic year"
+ * is the old behavior: the term ends on 31 July, so the person is not on this
+ * year's chart at all (a term that began this year is removed).
+ */
+function VacateModal({ open, official, academicYear, memos, onClose, onSubmit, loading, error }) {
+  const titleId = useId();
+  const dialogRef = useDialog(onClose);
+  const [mode, setMode] = useState("dated");
+  const [memoId, setMemoId] = useState("");
+  const [endDate, setEndDate] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      setMode("dated");
+      setMemoId("");
+      setEndDate("");
+    }
+  }, [open]);
+
+  if (!open || !official) return null;
+
+  const submit = (e) => {
+    e.preventDefault();
+    onSubmit(
+      mode === "dated"
+        ? { endDate: endDate || null, issuance_id: memoId || null }
+        : {},
+    );
+  };
+
+  const option = (value, label, detail) => (
+    <label
+      className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition ${
+        mode === value
+          ? "border-secondary-500 bg-secondary-50"
+          : "border-line hover:bg-subtle"
+      }`}
+    >
+      <input
+        type="radio"
+        name="vacate-mode"
+        value={value}
+        checked={mode === value}
+        onChange={() => setMode(value)}
+        className="mt-0.5 accent-secondary-600"
+      />
+      <span>
+        <span className="block text-sm font-medium text-fg-2">{label}</span>
+        <span className="block text-xs text-fg-muted">{detail}</span>
+      </span>
+    </label>
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden animate-scale-in"
+      >
+        <div className="px-6 py-5 border-b border-line-subtle flex items-center justify-between">
+          <div>
+            <h2 id={titleId} className="text-base font-semibold text-fg">
+              Vacate &ldquo;{official.name}&rdquo;
+            </h2>
+            <p className="text-xs text-fg-muted">
+              {getOfficialPersonName(official.official_text)} leaves the seat. It
+              can be assigned again later.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="touch-target h-8 w-8 rounded-lg flex items-center justify-center text-fg-muted hover:text-fg-4 hover:bg-muted transition"
+          >
+            <FaTimes className="h-4 w-4" />
+          </button>
+        </div>
+        <form onSubmit={submit} className="p-6 space-y-4">
+          {error && (
+            <div className="flex items-center gap-2.5 rounded-xl bg-danger-subtle border border-danger-border px-4 py-3 text-sm text-danger">
+              <FaExclamationTriangle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <fieldset className="space-y-2">
+            <legend className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
+              When did they leave?
+            </legend>
+            {option(
+              "dated",
+              "On a date",
+              "The term ends that day. They stay in the seat's history until then.",
+            )}
+            {option(
+              "before-year",
+              `Before AY ${academicYear}`,
+              "Takes them off this year's chart entirely, as if the seat was vacant when the year opened.",
+            )}
+          </fieldset>
+          {mode === "dated" && (
+            <MemoDateFields
+              idPrefix="vacate-end"
+              memos={memos}
+              memoId={memoId}
+              date={endDate}
+              onChange={(patch) => {
+                if ("issuance_id" in patch) setMemoId(patch.issuance_id || "");
+                if ("date" in patch) setEndDate(patch.date);
+              }}
+              dateLabel="Last day in the seat"
+              fillDate={(memo) => dayBeforeInput(memoDay(memo))}
+              required
+              hint="Picking a memo sets the last day to the day before it takes effect."
+            />
+          )}
+          <div className="flex justify-end gap-3 pt-2 border-t border-line-subtle">
+            <Button variant="secondary" type="button" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button variant="danger" type="submit" disabled={loading}>
+              {loading ? "Vacating..." : "Vacate"}
             </Button>
           </div>
         </form>
@@ -589,6 +898,7 @@ function HeaderCard({
   onAssign,
   onEdit,
   onVacate,
+  onReplace,
   onSync,
   isCoordinator,
 }) {
@@ -721,11 +1031,26 @@ function HeaderCard({
                       </td>
                       <td className="px-6 py-3.5">
                         {badge ? (
-                          <span
-                            className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.cls}`}
-                          >
-                            {badge.label}
-                          </span>
+                          <div>
+                            <span
+                              className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.cls}`}
+                            >
+                              {badge.label}
+                            </span>
+                            {/* When this term started (and ended, for a holder
+                                who left after the day the chart is read at),
+                                and the memo behind it. */}
+                            {official.startDate && (
+                              <p className="mt-1 text-xs text-fg-muted whitespace-nowrap">
+                                {official.endDate
+                                  ? `${shortDate(official.startDate)} – ${shortDate(official.endDate)}`
+                                  : `Since ${shortDate(official.startDate)}`}
+                                {official.start_memo
+                                  ? ` · ${memoName(official.start_memo)}`
+                                  : ""}
+                              </p>
+                            )}
+                          </div>
                         ) : (
                           /* The seat exists but nobody holds it. Previously every
                              row printed "Assigned", vacancy included. */
@@ -751,8 +1076,17 @@ function HeaderCard({
                             <FaHistory className="h-3 w-3" />
                             {historyOpen ? "Hide" : "History"}
                           </button>
-                          {!isCoordinator && (
+                          {/* A term that has already ended is history: it can
+                              be read but not edited, replaced or vacated. */}
+                          {!isCoordinator && official && !official.endDate && (
                             <div className="inline-flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition">
+                              <button
+                                onClick={() => onReplace(official)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-secondary-700 bg-secondary-50 border border-secondary-200 rounded-lg hover:bg-secondary-100 hover:border-secondary-300 transition"
+                              >
+                                <FaExchangeAlt className="h-3 w-3" />
+                                Replace
+                              </button>
                               <button
                                 onClick={() => onEdit(official)}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-secondary-700 bg-secondary-50 border border-secondary-200 rounded-lg hover:bg-secondary-100 hover:border-secondary-300 transition"
@@ -852,6 +1186,16 @@ export default function UniversityOfficialsContent() {
   const [modalError, setModalError] = useState("");
   const [modalLoading, setModalLoading] = useState(false);
 
+  /* The year's University Officials memos, for the memo pickers and the
+     "as of" view. Refreshed when the memo card changes them. */
+  const [memos, setMemos] = useState([]);
+  /* The day the chart is read at ("YYYY-MM-DD"); "" is the year's opening
+     (1 August). Opens on today for the active year. */
+  const [asOfDate, setAsOfDate] = useState("");
+  const [vacating, setVacating] = useState(null);
+  const [vacateError, setVacateError] = useState("");
+  const [vacateLoading, setVacateLoading] = useState(false);
+
   const filteredChart = useMemo(() => {
     const base = buildOrgChart(assignments);
     const q = search.trim().toLowerCase();
@@ -909,13 +1253,14 @@ export default function UniversityOfficialsContent() {
   }, [error]);
 
   const fetchOfficials = useCallback(
-    async (year) => {
+    async (year, asOf = asOfDate) => {
       const target = year || academicYear;
       if (!target) return;
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/university-officials?academic_year=${encodeURIComponent(target)}&include_inactive=true`,
+          `/api/university-officials?academic_year=${encodeURIComponent(target)}&include_inactive=true` +
+            (asOf ? `&as_of=${encodeURIComponent(asOf)}` : ""),
         );
         const data = await res.json();
         setAssignments(Array.isArray(data.data) ? data.data : []);
@@ -936,8 +1281,47 @@ export default function UniversityOfficialsContent() {
         setLoading(false);
       }
     },
-    [academicYear],
+    [academicYear, asOfDate],
   );
+
+  const loadMemos = useCallback(async (year) => {
+    if (!year) return;
+    try {
+      const res = await fetch(
+        `/api/org-issuances?scope=university-officials&academic_year=${encodeURIComponent(year)}`,
+      );
+      const data = await res.json().catch(() => ({}));
+      setMemos(res.ok && Array.isArray(data.data) ? data.data : []);
+    } catch {
+      setMemos([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMemos(academicYear);
+  }, [academicYear, loadMemos]);
+
+  /* The days the chart can be read at: the year's opening, today (when it
+     falls in the year) and each memo's effective day. */
+  const asOfOptions = useMemo(() => {
+    const bounds = yearBounds(academicYear);
+    if (!bounds) return [];
+    const options = [{ value: "", label: `Year opening (${shortDate(bounds.opens)})` }];
+    const today = new Date().toISOString().slice(0, 10);
+    if (today >= bounds.opens && today <= bounds.closes) {
+      options.push({ value: today, label: `Today (${shortDate(today)})` });
+    }
+    memos.forEach((m) => {
+      const day = memoDay(m);
+      if (!day || day < bounds.opens || day > bounds.closes) return;
+      options.push({ value: day, label: `${memoName(m)} (effective ${shortDate(day)})` });
+    });
+    if (asOfDate && !options.some((o) => o.value === asOfDate)) {
+      options.push({ value: asOfDate, label: shortDate(asOfDate) });
+    }
+    const seen = new Set();
+    return options.filter((o) => (seen.has(o.value) ? false : seen.add(o.value)));
+  }, [academicYear, memos, asOfDate]);
 
   useEffect(() => {
     (async () => {
@@ -954,8 +1338,10 @@ export default function UniversityOfficialsContent() {
           years[0] ||
           "";
         setYearOptions(years.length ? years : initial ? [initial] : []);
-        if (initial) setAcademicYear(initial);
-        else setLoading(false);
+        if (initial) {
+          setAsOfDate(defaultAsOf(initial, data.active_year));
+          setAcademicYear(initial);
+        } else setLoading(false);
       } catch {
         setLoading(false);
       }
@@ -963,8 +1349,8 @@ export default function UniversityOfficialsContent() {
   }, []);
 
   useEffect(() => {
-    if (academicYear) fetchOfficials(academicYear);
-  }, [academicYear]);
+    if (academicYear) fetchOfficials(academicYear, asOfDate);
+  }, [academicYear, asOfDate]);
 
   // Expand the first office on first load so the page does not look empty.
   useEffect(() => {
@@ -1013,6 +1399,32 @@ export default function UniversityOfficialsContent() {
       linkStatus: official.linkStatus || null,
       status: official.status || "substantive",
       editingId: official._id,
+      startDate: inputDate(official.startDate),
+      issuance_id: official.start_memo?._id || null,
+      /* Kept so a save sends the dates only when they were changed. */
+      origStartDate: inputDate(official.startDate),
+      origIssuance: official.start_memo?._id || null,
+    });
+    setModalError("");
+    setModalOpen(true);
+  };
+
+  /* A new holder for the seat: the current term ends the day before the new
+     one starts. The newest memo is pre-selected, since a handover usually
+     comes with the latest memo. */
+  const openReplace = (official) => {
+    const latest = memos[0] || null;
+    setModalMode("replace");
+    setModalForm({
+      header: official.header,
+      name: official.name,
+      currentHolder: getOfficialPersonName(official.official_text),
+      editingId: official._id,
+      official_text: "",
+      sex: "unspecified",
+      status: "substantive",
+      issuance_id: latest?._id || null,
+      startDate: memoDay(latest),
     });
     setModalError("");
     setModalOpen(true);
@@ -1028,6 +1440,9 @@ export default function UniversityOfficialsContent() {
     e.preventDefault();
     setModalError("");
     setModalLoading(true);
+    /* The day the chart is reloaded at; a Replace moves it to the handover
+       day so the new holder is visible. */
+    let nextAsOf = asOfDate;
 
     try {
       const personName = String(modalForm.official_text || "").trim();
@@ -1040,7 +1455,43 @@ export default function UniversityOfficialsContent() {
         return;
       }
 
-      if (modalMode === "edit") {
+      if (modalMode === "replace") {
+        const res = await fetch(
+          `/api/university-officials/${modalForm.editingId}/succeed`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              official_text: personName,
+              sex: modalForm.sex || "unspecified",
+              ...(modalForm.profileRef !== undefined
+                ? { profileRef: modalForm.profileRef }
+                : {}),
+              status: modalForm.status || "substantive",
+              issuance_id: modalForm.issuance_id || null,
+              startDate: modalForm.startDate || null,
+            }),
+          },
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setModalError(data.error || "Failed to replace the holder");
+          return;
+        }
+        setSuccess(
+          `${data.data.started.official_text} holds the seat from ${shortDate(data.data.started.startDate)}.`,
+        );
+        /* Read the chart on the handover day so the change is visible. */
+        const handover = inputDate(data.data.started.startDate);
+        const bounds = yearBounds(academicYear);
+        if (bounds && handover >= bounds.opens && handover <= bounds.closes && handover > (asOfDate || bounds.opens)) {
+          nextAsOf = handover;
+          setAsOfDate(handover);
+        }
+      } else if (modalMode === "edit") {
+        const datesChanged =
+          (modalForm.startDate || "") !== (modalForm.origStartDate || "") ||
+          (modalForm.issuance_id || null) !== (modalForm.origIssuance || null);
         const res = await fetch(
           `/api/university-officials/${modalForm.editingId}`,
           {
@@ -1053,6 +1504,12 @@ export default function UniversityOfficialsContent() {
               ? { profileRef: modalForm.profileRef }
               : {}),
               status: modalForm.status || "substantive",
+              ...(datesChanged
+                ? {
+                    startDate: modalForm.startDate || null,
+                    issuance_id: modalForm.issuance_id || null,
+                  }
+                : {}),
             }),
           },
         );
@@ -1081,6 +1538,8 @@ export default function UniversityOfficialsContent() {
               : {}),
             academic_year: academicYear,
             status: modalForm.status || "substantive",
+            ...(modalForm.issuance_id ? { issuance_id: modalForm.issuance_id } : {}),
+            ...(modalForm.startDate ? { startDate: modalForm.startDate } : {}),
           }),
         });
         const data = await res.json();
@@ -1093,7 +1552,7 @@ export default function UniversityOfficialsContent() {
       }
 
       closeModal();
-      fetchOfficials(academicYear);
+      fetchOfficials(academicYear, nextAsOf);
       refreshOffices();
     } catch {
       setModalError("Network error");
@@ -1126,31 +1585,44 @@ export default function UniversityOfficialsContent() {
     }
   };
 
-  const handleVacate = async (official) => {
-    if (
-      !(await confirm({
-        title: `Vacate "${official.name}"?`,
-        message: "The seat stays in the chart and can be reassigned later.",
-        confirmLabel: "Vacate",
-        tone: "danger",
-      }))
-    ) {
+  const handleVacate = (official) => {
+    setVacateError("");
+    setVacating(official);
+  };
+
+  /* `when` is { endDate, issuance_id } for a dated vacate, {} for the
+     before-this-year one. */
+  const submitVacate = async (when) => {
+    if (!vacating) return;
+    setVacateError("");
+    if (when.endDate === null && !when.issuance_id && "endDate" in when) {
+      setVacateError("Pick the memo or enter the last day in the seat");
       return;
     }
+    setVacateLoading(true);
     try {
-      const res = await fetch(`/api/university-officials/${official._id}`, {
+      const res = await fetch(`/api/university-officials/${vacating._id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(when),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        setError(data.error || "Failed to vacate seat");
+        setVacateError(data.error || "Failed to vacate seat");
         return;
       }
-      setSuccess("Seat vacated — it now shows as vacant.");
+      setSuccess(
+        data.data?.endDate && "endDate" in when
+          ? `Seat vacated — the term ended ${shortDate(data.data.endDate)}.`
+          : "Seat vacated — it now shows as vacant.",
+      );
+      setVacating(null);
       fetchOfficials(academicYear);
       refreshOffices();
     } catch {
-      setError("Network error");
+      setVacateError("Network error");
+    } finally {
+      setVacateLoading(false);
     }
   };
 
@@ -1202,7 +1674,10 @@ export default function UniversityOfficialsContent() {
                 <select
                   id="officials-year"
                   value={academicYear}
-                  onChange={(e) => setAcademicYear(e.target.value)}
+                  onChange={(e) => {
+                    setAsOfDate(defaultAsOf(e.target.value, activeYear));
+                    setAcademicYear(e.target.value);
+                  }}
                   className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
                 >
                   {yearOptions.map((y) => (
@@ -1220,6 +1695,28 @@ export default function UniversityOfficialsContent() {
                   <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-success-subtle text-success border border-success-border">
                     Active
                   </span>
+                )}
+                {asOfOptions.length > 1 && (
+                  <>
+                    <label
+                      htmlFor="officials-as-of"
+                      className="text-xs font-medium text-fg-muted sm:ml-2"
+                    >
+                      Chart as of
+                    </label>
+                    <select
+                      id="officials-as-of"
+                      value={asOfDate}
+                      onChange={(e) => setAsOfDate(e.target.value)}
+                      className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
+                    >
+                      {asOfOptions.map((o) => (
+                        <option key={o.value || "opening"} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </>
                 )}
               </div>
             )}
@@ -1280,6 +1777,7 @@ export default function UniversityOfficialsContent() {
           onToast={(message, tone) =>
             tone === "error" ? setError(message) : setSuccess(message)
           }
+          onChanged={() => loadMemos(academicYear)}
         />
       )}
 
@@ -1410,6 +1908,7 @@ export default function UniversityOfficialsContent() {
               onAssign={openAssign}
               onEdit={openEdit}
               onVacate={handleVacate}
+              onReplace={openReplace}
               onSync={handleSync}
               isCoordinator={isCoordinator || isArchived}
             />
@@ -1436,6 +1935,17 @@ export default function UniversityOfficialsContent() {
         onAddOffice={handleAddOffice}
         assignedCounts={officeCounts}
         officeBusy={officeBusy}
+        memos={memos}
+      />
+      <VacateModal
+        open={Boolean(vacating)}
+        official={vacating}
+        academicYear={academicYear}
+        memos={memos}
+        onClose={() => setVacating(null)}
+        onSubmit={submitVacate}
+        loading={vacateLoading}
+        error={vacateError}
       />
       {confirmDialog}
     </div>

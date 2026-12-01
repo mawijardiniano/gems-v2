@@ -14,6 +14,12 @@ import {
   officialNameFromBody,
   upsertOfficialFromBody,
 } from "@/data/lib/officialsPerson";
+import {
+  dayBefore,
+  formatTermDate,
+  latestClosedEnd,
+  resolveTermChange,
+} from "@/data/lib/officialsTermDates";
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 
@@ -70,6 +76,32 @@ export async function PATCH(req, { params }) {
     );
   }
 
+  /* Correcting when the term started, or which memo started it. Only applied
+     when the request names them, so a plain name fix leaves the dates alone.
+     Checked before anything is written, so a bad date changes nothing. */
+  const touchesStart = "startDate" in (body || {}) || "issuance_id" in (body || {});
+  let startChange = null;
+  if (touchesStart) {
+    startChange = await resolveTermChange({
+      date: body.startDate,
+      issuanceId: "issuance_id" in body ? body.issuance_id : term.startIssuance,
+      fallback: term.startDate,
+    });
+    if (startChange.error) {
+      return Response.json({ success: false, error: startChange.error }, { status: 400 });
+    }
+    const previousEnd = await latestClosedEnd(term.position, term._id);
+    if (previousEnd && startChange.date <= previousEnd) {
+      return Response.json(
+        {
+          success: false,
+          error: `This seat's previous term ended ${formatTermDate(previousEnd)}. The start must be after that.`,
+        },
+        { status: 409 },
+      );
+    }
+  }
+
   try {
     /* Officials are keyed by name, so correcting a linked person's name
        ("Maria Santos" -> "Dr. Maria Santos") resolves to a different Official.
@@ -107,6 +139,10 @@ export async function PATCH(req, { params }) {
 
     term.official = officialDoc._id;
     if (ASSIGNABLE_STATUSES.includes(body?.status)) term.status = body.status;
+    if (startChange) {
+      term.startDate = startChange.date;
+      term.startIssuance = startChange.memo?._id || null;
+    }
     await term.save();
 
     await logActivity({
@@ -122,6 +158,9 @@ export async function PATCH(req, { params }) {
         prev_name: prev?.name || null,
         new_name: officialDoc.name,
         status: term.status,
+        ...(touchesStart
+          ? { startDate: term.startDate, issuance: term.startIssuance || null }
+          : {}),
       },
     });
 
@@ -180,6 +219,10 @@ async function activeAcademicYear() {
  * boundary: ending it before its own start is invalid, and keeping it would
  * still put the person on this year's chart. Vacating it is undoing the
  * assignment, so that one is removed instead of closed.
+ *
+ * All of the above is the UNDATED vacate. A request with `endDate` or
+ * `issuance_id` (a memo) closes the term on that real day instead, and never
+ * removes it: the person held the seat until then.
  */
 export async function DELETE(req, { params }) {
   const { error, status } = await requireOrgStructureEditor(req);
@@ -198,21 +241,55 @@ export async function DELETE(req, { params }) {
     );
   }
 
-  const yearOpens = academicYearAsOf(await activeAcademicYear());
-  if (!yearOpens) {
-    return Response.json(
-      { success: false, error: "Active academic year is not set or invalid." },
-      { status: 500 },
-    );
-  }
-  const endDate = new Date(yearOpens.getTime() - 24 * 60 * 60 * 1000); // 31 July
-  const notStarted = !term.startDate || term.startDate >= yearOpens;
+  /* `{ endDate, issuance_id }` (both optional) say when the holder left: the
+     day given, or the day before the memo's effectivity (the memo's new
+     holder starts that day). With either, the term is always CLOSED on that
+     day — never deleted — so a mid-year departure stays in the seat history. */
+  const body = await req.json().catch(() => ({}));
+  const dated = Boolean(body?.endDate || body?.issuance_id);
+  let endMemo = null;
+  let endDate;
+  let notStarted = false;
 
-  if (notStarted) {
-    await OfficialTerm.deleteOne({ _id: term._id });
-  } else {
+  if (dated) {
+    const change = await resolveTermChange({
+      date: body.endDate,
+      issuanceId: body.issuance_id,
+    });
+    if (change.error) {
+      return Response.json({ success: false, error: change.error }, { status: 400 });
+    }
+    endMemo = change.memo;
+    endDate = body.endDate ? change.date : dayBefore(change.date);
+    if (term.startDate && endDate < term.startDate) {
+      return Response.json(
+        {
+          success: false,
+          error: `The term started ${formatTermDate(term.startDate)}. The end date cannot be before that.`,
+        },
+        { status: 400 },
+      );
+    }
     term.endDate = endDate;
+    term.endIssuance = endMemo?._id || null;
     await term.save();
+  } else {
+    const yearOpens = academicYearAsOf(await activeAcademicYear());
+    if (!yearOpens) {
+      return Response.json(
+        { success: false, error: "Active academic year is not set or invalid." },
+        { status: 500 },
+      );
+    }
+    endDate = dayBefore(yearOpens); // 31 July
+    notStarted = !term.startDate || term.startDate >= yearOpens;
+
+    if (notStarted) {
+      await OfficialTerm.deleteOne({ _id: term._id });
+    } else {
+      term.endDate = endDate;
+      await term.save();
+    }
   }
 
   await logActivity({
@@ -226,8 +303,10 @@ export async function DELETE(req, { params }) {
       header: position?.header || null,
       name: position?.name || null,
       official: official?.name || null,
-      mode: notStarted ? "removed_same_year" : "closed",
+      mode: notStarted ? "removed_same_year" : dated ? "closed_on_date" : "closed",
       endDate: notStarted ? null : endDate,
+      issuance: endMemo?._id || null,
+      issuance_number: endMemo?.number || null,
     },
   });
 

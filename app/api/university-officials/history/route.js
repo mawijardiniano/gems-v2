@@ -69,7 +69,9 @@ export async function GET(req) {
      express (a term that was reopened, a holder replaced in December). */
   const logs = await ActivityLog.find({
     resource_type: "university_official",
-    action: { $in: ["OFFICIAL_ASSIGN", "OFFICIAL_UPDATE", "OFFICIAL_VACATE"] },
+    action: {
+      $in: ["OFFICIAL_ASSIGN", "OFFICIAL_UPDATE", "OFFICIAL_VACATE", "OFFICIAL_SUCCEED"],
+    },
     "metadata.header": seat.header,
     "metadata.name": seat.name,
   })

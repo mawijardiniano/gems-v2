@@ -165,6 +165,18 @@ function HistoryRow({ entry }) {
           {entry.isOpen ? "present" : formatDate(entry.endDate)}
           {entry.academic_year ? ` · AY ${entry.academic_year}` : ""}
         </p>
+        {/* The memos behind the span, when recorded. */}
+        {(entry.start_memo || entry.end_memo) && (
+          <p className="text-xs text-fg-muted">
+            {entry.start_memo
+              ? `Designated per ${entry.start_memo.number || "memo with no number"}`
+              : ""}
+            {entry.start_memo && entry.end_memo ? " · " : ""}
+            {entry.end_memo
+              ? `Ended per ${entry.end_memo.number || "memo with no number"}`
+              : ""}
+          </p>
+        )}
       </div>
     </li>
   );

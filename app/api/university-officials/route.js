@@ -17,6 +17,12 @@ import {
 } from "@/data/lib/officialsPerson";
 import { NextResponse } from "next/server";
 import {
+  formatTermDate,
+  latestClosedEnd,
+  parseTermDate,
+  resolveTermChange,
+} from "@/data/lib/officialsTermDates";
+import {
   buildDefaultOfficeRows,
   isOfficeAssignable,
 } from "@/data/lib/universityOffices";
@@ -27,6 +33,7 @@ import {
 } from "@/data/lib/academicYear";
 import {
   rosterPipeline,
+  academicYearAsOf,
   toRosterRow,
   academicYearsFromTermStarts,
   termStartForAcademicYear,
@@ -99,7 +106,19 @@ export async function GET(req) {
      academic year rather than an equality on a stored year. A term that started
      in 2024 and is still open appears in every year since — which is the whole
      reason the snapshot model was retired. */
-  const pipeline = rosterPipeline(academicYear);
+  /* `as_of=YYYY-MM-DD` reads the chart on that day instead of the year's
+     opening (1 August). Terms now carry a memo's real dates, so a seat handed
+     over in January shows the successor only from January on. Without it the
+     chart is the year-opening roster, as before. */
+  const asOfInput = searchParams.get("as_of") || "";
+  const asOf = asOfInput ? parseTermDate(asOfInput) : null;
+  if (asOf === undefined) {
+    return Response.json(
+      { success: false, error: "as_of must be a date (YYYY-MM-DD)" },
+      { status: 400 },
+    );
+  }
+  const pipeline = rosterPipeline(academicYear, asOf);
   const rawRows = pipeline
     ? await OfficialTerm.aggregate([
         ...pipeline,
@@ -133,6 +152,8 @@ export async function GET(req) {
     data: officials,
     offices,
     academic_year: academicYear,
+    // The day the chart was read at: `as_of`, else the year's opening.
+    as_of: (asOf || academicYearAsOf(academicYear))?.toISOString?.() || null,
     active_year: activeYear,
     years,
     legacy,
@@ -247,6 +268,30 @@ export async function POST(req) {
     );
   }
 
+  /* When the term starts. A memo or an explicit `startDate` gives the real day
+     the designation took effect; without either it opens with the academic
+     year (1 August), as before. */
+  const start = await resolveTermChange({
+    date: body?.startDate,
+    issuanceId: body?.issuance_id,
+    fallback: termStartForAcademicYear(academicYear),
+  });
+  if (start.error) {
+    return Response.json({ success: false, error: start.error }, { status: 400 });
+  }
+  /* The new holder cannot start before the previous one left: the seat's
+     history would show two people holding it on the same day. */
+  const previousEnd = await latestClosedEnd(position._id);
+  if (previousEnd && start.date <= previousEnd) {
+    return Response.json(
+      {
+        success: false,
+        error: `This seat's previous term ended ${formatTermDate(previousEnd)}. The new term must start after that.`,
+      },
+      { status: 409 },
+    );
+  }
+
   try {
     /* Shared with PATCH (see data/lib/officialsPerson.js): a re-typed name
        reuses the existing Official instead of throwing E11000. */
@@ -260,17 +305,18 @@ export async function POST(req) {
     const officialDoc = person.official;
     const effectiveName = officialDoc.name;
 
-    /* New appointments open with the academic year (1 August) and are left
-       open, matching how the migration encoded the current roster. */
+    /* New appointments start on the resolved date (1 August of the year when
+       no memo or date was given) and are left open. */
     const termStatus = ASSIGNABLE_STATUSES.includes(termStatusInput)
       ? termStatusInput
       : "substantive";
     const term = await OfficialTerm.create({
       official: officialDoc._id,
       position: position._id,
-      startDate: termStartForAcademicYear(academicYear),
+      startDate: start.date,
       endDate: null,
       status: termStatus,
+      startIssuance: start.memo?._id || null,
     });
 
     await logActivity({
@@ -285,6 +331,9 @@ export async function POST(req) {
         header,
         name: seatName,
         official: effectiveName,
+        startDate: term.startDate,
+        issuance: start.memo?._id || null,
+        issuance_number: start.memo?.number || null,
       },
     });
 
@@ -305,6 +354,7 @@ export async function POST(req) {
           status: term.status,
           startDate: term.startDate,
           endDate: term.endDate,
+          start_memo: start.memo,
         }),
       },
       { status: 201 },
