@@ -327,6 +327,7 @@ export function seatHistoryPipeline({ header, name } = {}) {
         name: 1,
         official: "$__official._id",
         official_text: { $ifNull: ["$__official.name", ""] },
+        sex: { $ifNull: ["$__official.sex", "unspecified"] },
         status: { $ifNull: ["$__terms.status", "substantive"] },
         startDate: "$__terms.startDate",
         endDate: "$__terms.endDate",
@@ -355,6 +356,8 @@ export function toHistoryEntry(row) {
     name: row.name,
     official: row.official ?? null,
     official_text: String(row.official_text || "").trim(),
+    // The holder's sex, for the Position History report's counts.
+    sex: normalizeOfficialSex(row.sex),
     status: row.status || "substantive",
     startDate: start ? start.toISOString() : null,
     endDate: end ? end.toISOString() : null,
