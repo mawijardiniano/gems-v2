@@ -131,6 +131,21 @@ const REPORT_TYPES = [
     label: "GFPS Compliance Checklist",
     mode: "download",
   },
+  {
+    value: "gfps-memo-history",
+    label: "GFPS Memo History",
+    mode: "download",
+  },
+  {
+    value: "officials-memo-history",
+    label: "University Officials Memo History",
+    mode: "download",
+  },
+  {
+    value: "officials-as-of",
+    label: "University Officials as of a Memo",
+    mode: "download",
+  },
 ];
 
 /* Live sex-disaggregated PDF. The API locks scoped roles (Dean, GAD
@@ -229,6 +244,10 @@ export default function ReportsContent({ scopeCollege = "" }) {
     return options;
   }, [isProfile, population, sampleYear, sampleSemester, scopeCollege, scoped]);
   const [quarter, setQuarter] = useState("");
+  /* University Officials as of a Memo: the year's memos and the one picked
+     ("" = the newest, which the API uses by default). */
+  const [officialMemos, setOfficialMemos] = useState([]);
+  const [officialMemo, setOfficialMemo] = useState("");
   const [generating, setGenerating] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -241,6 +260,28 @@ export default function ReportsContent({ scopeCollege = "" }) {
 
   /* Load available years from the GPB collection. The scoped page has no
      GPB-year report, so it skips this. */
+  useEffect(() => {
+    if (reportType !== "officials-as-of" || !year) return undefined;
+    let mounted = true;
+    setOfficialMemo("");
+    (async () => {
+      try {
+        const res = await axios.get("/api/org-issuances", {
+          params: {
+            scope: "university-officials",
+            academic_year: `${year}-${Number(year) + 1}`,
+          },
+        });
+        if (mounted) setOfficialMemos(Array.isArray(res.data?.data) ? res.data.data : []);
+      } catch {
+        if (mounted) setOfficialMemos([]);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [reportType, year]);
+
   useEffect(() => {
     if (scoped) return undefined;
     let mounted = true;
@@ -452,6 +493,18 @@ export default function ReportsContent({ scopeCollege = "" }) {
         endpoint = `/api/reports/gfps-composition?year=${encodeURIComponent(year)}`;
       } else if (type === "gfps-compliance") {
         endpoint = `/api/reports/gfps-compliance?year=${encodeURIComponent(year)}`;
+      } else if (type === "gfps-memo-history") {
+        endpoint = `/api/reports/gfps-memo-history?year=${encodeURIComponent(year)}`;
+      } else if (type === "officials-memo-history") {
+        endpoint = `/api/reports/officials-memo-history?year=${encodeURIComponent(year)}`;
+      } else if (type === "officials-as-of") {
+        /* The memo picked in the filters, when this is the report type there;
+           otherwise (the quick-download list) the API takes the newest memo. */
+        const memoParam =
+          reportType === "officials-as-of" && officialMemo
+            ? `&issuance=${encodeURIComponent(officialMemo)}`
+            : "";
+        endpoint = `/api/reports/officials-as-of?year=${encodeURIComponent(year)}${memoParam}`;
       }
 
       const res = await axios.get(endpoint, { responseType: "blob" });
@@ -475,6 +528,9 @@ export default function ReportsContent({ scopeCollege = "" }) {
         "leadership-sex": `leadership-by-sex-${year}.pdf`,
         "gfps-composition": `gfps-composition-${year}.pdf`,
         "gfps-compliance": `gfps-compliance-${year}.pdf`,
+        "gfps-memo-history": `gfps-memo-history-${year}.pdf`,
+        "officials-memo-history": `officials-memo-history-${year}.pdf`,
+        "officials-as-of": `officials-as-of-memo-${year}.pdf`,
       };
       const filename =
         (res.headers?.["content-disposition"] || "").split("filename=")[1] ||
@@ -494,7 +550,13 @@ export default function ReportsContent({ scopeCollege = "" }) {
           : (type === "gfps-composition" || type === "gfps-compliance") &&
               err?.response?.status === 404
             ? "No GFPS recorded for this academic year."
-            : "Could not generate the report. Please try again.",
+            : type === "gfps-memo-history" && err?.response?.status === 404
+              ? "No GFPS memo recorded for this academic year."
+              : type === "officials-as-of" && err?.response?.status === 404
+                ? "No University Officials memo recorded for this academic year."
+                : type === "officials-as-of" && err?.response?.status === 400
+                  ? "That memo has no effectivity or date issued. Add one on the University Officials page."
+                  : "Could not generate the report. Please try again.",
       );
     } finally {
       setGenerating(false);
@@ -798,6 +860,37 @@ export default function ReportsContent({ scopeCollege = "" }) {
                 {reportType === "milestones"
                   ? "Calendar quarters (Q1 = Jan–Mar … Q4 = Oct–Dec) covering the whole academic year. Each milestone follows its target date (actual date when no target is set); undated ones are listed at the end of the report."
                   : "Calendar quarters (Q1 = Jan–Mar … Q4 = Oct–Dec) covering the whole academic year. Projects follow their start date, events their start date; undated ones are listed at the end of the report."}
+              </p>
+            </div>
+          )}
+
+          {reportType === "officials-as-of" && (
+            <div>
+              <label
+                htmlFor="report-officials-memo"
+                className="text-sm font-medium text-fg-3 mb-1 block"
+              >
+                Memo
+              </label>
+              <select
+                id="report-officials-memo"
+                value={officialMemo}
+                onChange={(e) => setOfficialMemo(e.target.value)}
+                className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-fg-3 hover:border-line-strong focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
+              >
+                {officialMemos.length === 0 ? (
+                  <option value="">No memo recorded for this year</option>
+                ) : (
+                  <option value="">Newest memo</option>
+                )}
+                {officialMemos.map((m) => (
+                  <option key={m._id} value={m._id}>
+                    {m.number || "Memo with no number"}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-fg-muted mt-1">
+                Lists who held each seat on the day the memo took effect.
               </p>
             </div>
           )}

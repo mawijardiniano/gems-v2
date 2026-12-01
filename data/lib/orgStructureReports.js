@@ -91,16 +91,29 @@ function drawNote(doc, text, y) {
  *   `rows` are roster rows (data/lib/officialsTermsQuery.js toRosterRow).
  * @returns {ArrayBuffer}
  */
-export function buildLeadershipPdf({ year, rows }) {
+export function buildLeadershipPdf({
+  year,
+  rows,
+  /* Officials as of a Memo reuses this layout: its own title and lines, and
+     a column saying since when (and per which memo) each holder sits. */
+  title = "LEADERSHIP BY SEX — UNIVERSITY OFFICIALS",
+  subtitleLines = null,
+  showSince = false,
+}) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const list = Array.isArray(rows) ? rows : [];
 
-  let y = drawTitle(doc, pageWidth, "LEADERSHIP BY SEX — UNIVERSITY OFFICIALS", [
-    `AY ${ayFromYear(year)}`,
-    "Seat holders when the academic year opened (1 August)",
-  ]);
+  let y = drawTitle(
+    doc,
+    pageWidth,
+    title,
+    subtitleLines || [
+      `AY ${ayFromYear(year)}`,
+      "Seat holders when the academic year opened (1 August)",
+    ],
+  );
 
   const headers = [...new Set(list.map((r) => r.header))];
   const total = countOfficialsBySex(list);
@@ -128,15 +141,26 @@ export function buildLeadershipPdf({ year, rows }) {
     autoTable(doc, {
       ...tableStyles,
       startY: y,
-      head: [["Office", "Seat", "Name", "Sex", "Status"]],
+      head: [["Office", "Seat", "Name", "Sex", "Status", ...(showSince ? ["Since"] : [])]],
       body: list.map((r) => [
         r.header,
         r.name,
         r.official_text || "—",
         sexLabel(r.sex),
         STATUS_LABELS[r.status] || "Substantive",
+        ...(showSince
+          ? [
+              [reportDate(r.startDate), r.start_memo?.number ? `per ${r.start_memo.number}` : ""]
+                .filter(Boolean)
+                .join("\n"),
+            ]
+          : []),
       ]),
-      columnStyles: { 3: { halign: "center", cellWidth: 18 }, 4: { cellWidth: 24 } },
+      columnStyles: {
+        3: { halign: "center", cellWidth: 18 },
+        4: { cellWidth: 24 },
+        ...(showSince ? { 5: { cellWidth: 34 } } : {}),
+      },
     });
   }
 
@@ -610,6 +634,247 @@ export function buildGfpsCompliancePdf({ year, gfps, memo, memos = [] }) {
       ? sexNotSet.map((m) => [m.section, m.name, m.seat])
       : [[{ content: "None", colSpan: 3, styles: { fontStyle: "italic" } }]],
   });
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* GFPS Memo History                                                  */
+/* ------------------------------------------------------------------ */
+
+const normKey = (value) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/* One committee's rows per section, keyed by seat (else by name), so two
+   committees can be compared seat by seat. */
+function committeeSeats(g) {
+  const out = new Map();
+  GFPS_REPORT_SECTIONS.forEach((sec) => {
+    sectionRows(g || {}, sec).forEach((m) => {
+      const seat = String(m.position_title || "").trim();
+      const name = String(m.official_text || "").trim();
+      const key = `${sec.key}::${seat ? `seat:${normKey(seat)}` : `name:${normKey(name)}`}`;
+      if (!out.has(key)) {
+        out.set(key, { section: sec.label, order: GFPS_REPORT_SECTIONS.indexOf(sec), seat, name, role: m.role || "" });
+      }
+    });
+  });
+  return out;
+}
+
+/**
+ * What a memo changed in the committee, compared with the one before it.
+ * Pure, so tests can call it.
+ *
+ * A seat is matched by its title within its section (a member with no seat
+ * by name), so a new name in the same seat reads as a replacement, not as one
+ * member removed and another added.
+ *
+ * @returns {Array<{ section, seat, change, from, to }>} change is one of
+ *   "added", "removed", "replaced", "filled", "vacated", "role"
+ */
+export function gfpsMemoChanges(previous, next) {
+  const before = committeeSeats(previous);
+  const after = committeeSeats(next);
+  const changes = [];
+  const label = (r) => r.name || "(Vacant)";
+
+  after.forEach((r, key) => {
+    const old = before.get(key);
+    if (!old) {
+      changes.push({ ...pick(r), change: "added", from: "", to: label(r) });
+      return;
+    }
+    if (normKey(old.name) !== normKey(r.name)) {
+      const change = !old.name ? "filled" : !r.name ? "vacated" : "replaced";
+      changes.push({ ...pick(r), change, from: label(old), to: label(r) });
+    } else if (old.role !== r.role && (old.role || r.role)) {
+      changes.push({ ...pick(r), change: "role", from: old.role || "member", to: r.role || "member" });
+    }
+  });
+  before.forEach((r, key) => {
+    if (!after.has(key)) changes.push({ ...pick(r), change: "removed", from: label(r), to: "" });
+  });
+
+  return changes.sort((a, b) => a.order - b.order || a.seat.localeCompare(b.seat)).map(({ order, ...c }) => c);
+}
+const pick = (r) => ({ section: r.section, order: r.order, seat: r.seat });
+
+const CHANGE_LABELS = {
+  added: "Added",
+  removed: "Removed",
+  replaced: "Replaced",
+  filled: "Filled",
+  vacated: "Vacated",
+  role: "Role changed",
+};
+
+const memoLabel = (memo) => memo?.number || "Memo with no number";
+const memoDates = (memo) =>
+  [
+    memo?.date ? `dated ${reportDate(memo.date)}` : "",
+    memo?.effectivity ? `effective ${reportDate(memo.effectivity)}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+const countMembers = (g) => {
+  const seats = [...committeeSeats(g).values()];
+  return { members: seats.filter((s) => s.name).length, vacant: seats.filter((s) => !s.name).length };
+};
+
+/**
+ * GFPS Memo History: every GFPS memo of the year, oldest first, with what
+ * each one changed in the committee compared with the memo before it.
+ *
+ * @param {{ year: number, entries: Array<{ memo: object, committee: object|null, inForce?: boolean }> }} input
+ *   `entries` oldest first (by effectivity, then date issued).
+ * @returns {ArrayBuffer}
+ */
+export function buildGfpsMemoHistoryPdf({ year, entries }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const list = Array.isArray(entries) ? entries : [];
+
+  let y = drawTitle(doc, pageWidth, "GFPS MEMO HISTORY", [
+    `AY ${ayFromYear(year)}`,
+    `${list.length} memo${list.length === 1 ? "" : "s"}, oldest first. Each is compared with the committee of the memo before it.`,
+  ]);
+
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["#", "Memo", "Dates", "Subject", "Members", "Vacant"]],
+    body: list.length
+      ? list.map((e, i) => {
+          const c = e.committee ? countMembers(e.committee) : null;
+          return [
+            i + 1,
+            `${memoLabel(e.memo)}${e.inForce ? "\n(in force)" : ""}`,
+            memoDates(e.memo) || "—",
+            e.memo?.subject || "",
+            c ? c.members : "—",
+            c ? c.vacant : "—",
+          ];
+        })
+      : [[{ content: "No GFPS memo recorded for this year.", colSpan: 6, styles: { halign: "center", fontStyle: "italic" } }]],
+    columnStyles: { 0: { halign: "center", cellWidth: 8 }, 4: { halign: "center", cellWidth: 18 }, 5: { halign: "center", cellWidth: 16 } },
+  });
+  y = doc.lastAutoTable.finalY + 8;
+
+  let previous = null;
+  list.forEach((e, i) => {
+    if (y > pageHeight - 40) {
+      doc.addPage();
+      y = 16;
+    }
+    y = drawHeading(doc, `${i + 1}. ${memoLabel(e.memo)}${e.inForce ? " (in force)" : ""}`, y);
+    let body;
+    if (!e.committee) {
+      body = [[{ content: "No committee recorded under this memo.", colSpan: 5, styles: { fontStyle: "italic" } }]];
+    } else if (!previous) {
+      const c = countMembers(e.committee);
+      body = [[{ content: `First memo of the year: constitutes the committee (${c.members} member(s), ${c.vacant} vacant seat(s)). See the GFPS Composition report for the full list.`, colSpan: 5, styles: { fontStyle: "italic" } }]];
+    } else {
+      const changes = gfpsMemoChanges(previous, e.committee);
+      body = changes.length
+        ? changes.map((c) => [c.section, c.seat || "—", CHANGE_LABELS[c.change], c.from || "—", c.to || "—"])
+        : [[{ content: "No change to the committee.", colSpan: 5, styles: { fontStyle: "italic" } }]];
+    }
+    autoTable(doc, {
+      ...tableStyles,
+      startY: y,
+      head: [["Section", "Seat", "Change", "Before", "After"]],
+      body,
+      columnStyles: { 2: { cellWidth: 24 } },
+    });
+    y = doc.lastAutoTable.finalY + 8;
+    if (e.committee) previous = e.committee;
+  });
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* University Officials Memo History                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * University Officials Memo History: every memo of the year, oldest first,
+ * with the terms it started (designations) and ended, then the changes made
+ * in the year with no memo recorded.
+ *
+ * @param {{ year: number,
+ *           memos: Array<{ memo: object, started: Array, ended: Array, inForce?: boolean }>,
+ *           unlinked?: { started: Array, ended: Array } }} input
+ *   Term rows: { header, name, official_text, sex, status, startDate, endDate }.
+ * @returns {ArrayBuffer}
+ */
+export function buildOfficialsMemoHistoryPdf({ year, memos, unlinked = { started: [], ended: [] } }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const list = Array.isArray(memos) ? memos : [];
+
+  let y = drawTitle(doc, pageWidth, "UNIVERSITY OFFICIALS MEMO HISTORY", [
+    `AY ${ayFromYear(year)}`,
+    `${list.length} memo${list.length === 1 ? "" : "s"}, oldest first, with the designations each started and ended.`,
+  ]);
+
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["#", "Memo", "Dates", "Subject", "Started", "Ended"]],
+    body: list.length
+      ? list.map((m, i) => [
+          i + 1,
+          `${memoLabel(m.memo)}${m.inForce ? "\n(latest)" : ""}`,
+          memoDates(m.memo) || "—",
+          m.memo?.subject || "",
+          m.started.length,
+          m.ended.length,
+        ])
+      : [[{ content: "No University Officials memo recorded for this year.", colSpan: 6, styles: { halign: "center", fontStyle: "italic" } }]],
+    columnStyles: { 0: { halign: "center", cellWidth: 8 }, 4: { halign: "center", cellWidth: 16 }, 5: { halign: "center", cellWidth: 16 } },
+  });
+  y = doc.lastAutoTable.finalY + 8;
+
+  const termTable = (heading, started, ended, emptyText) => {
+    if (y > pageHeight - 40) {
+      doc.addPage();
+      y = 16;
+    }
+    y = drawHeading(doc, heading, y);
+    const rows = [
+      ...started.map((t) => ["Designated", t.header, t.name, t.official_text || "—", STATUS_LABELS[t.status] || "Substantive", `from ${reportDate(t.startDate)}`]),
+      ...ended.map((t) => ["Ended", t.header, t.name, t.official_text || "—", STATUS_LABELS[t.status] || "Substantive", `last day ${reportDate(t.endDate)}`]),
+    ];
+    autoTable(doc, {
+      ...tableStyles,
+      startY: y,
+      head: [["Change", "Office", "Seat", "Name", "Status", "Date"]],
+      body: rows.length ? rows : [[{ content: emptyText, colSpan: 6, styles: { fontStyle: "italic" } }]],
+      columnStyles: { 0: { cellWidth: 20 }, 4: { cellWidth: 22 }, 5: { cellWidth: 30 } },
+    });
+    y = doc.lastAutoTable.finalY + 8;
+  };
+
+  list.forEach((m, i) =>
+    termTable(
+      `${i + 1}. ${memoLabel(m.memo)}${m.inForce ? " (latest)" : ""}`,
+      m.started,
+      m.ended,
+      "No term is linked to this memo yet.",
+    ),
+  );
+  termTable(
+    "Changes in the year with no memo recorded",
+    unlinked.started || [],
+    unlinked.ended || [],
+    "None",
+  );
 
   drawFooter(doc, pageWidth, pageHeight);
   return doc.output("arraybuffer");
