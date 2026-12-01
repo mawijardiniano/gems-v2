@@ -19,7 +19,11 @@ export function useGadProjects() {
     setLoading(true);
     setError("");
     try {
-      const res = await axios.get("/api/project", { withCredentials: true });
+      /* Only projects of GPB years marked "For implementation". */
+      const res = await axios.get("/api/project", {
+        params: { scope: "monitoring" },
+        withCredentials: true,
+      });
       setProjects(Array.isArray(res.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error("Failed to load GAD projects:", err);

@@ -13,9 +13,22 @@
 
 export const GPB_STATUSES = [
   { value: "draft", label: "Draft" },
-  { value: "approved", label: "Approved" },
-  { value: "disapproved", label: "Disapproved" },
+  { value: "approved", label: "Approved by PCW" },
+  { value: "disapproved", label: "Disapproved by PCW" },
 ];
+
+/* Display label for a stored status value ("approved" -> "Approved by PCW"). */
+export const gpbStatusLabel = (status) => {
+  const value = String(status || "draft").trim().toLowerCase();
+  return GPB_STATUSES.find((s) => s.value === value)?.label || value;
+};
+
+/* "For implementation" is offered once PCW has acted on the plan, whichever
+   way it went. A draft plan is still being written, so it cannot be marked. */
+export const canMarkForImplementation = (status) =>
+  ["approved", "disapproved"].includes(
+    String(status || "").trim().toLowerCase(),
+  );
 
 /**
  * Roles allowed to set a GPB status (POST /api/gpb/status/<id>).

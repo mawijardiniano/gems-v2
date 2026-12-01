@@ -10,8 +10,7 @@ import {
   useGpbStatusUpdate,
   useScannedViewer,
 } from "./hooks/useGpbStatusUpdate";
-import { useDeleteProject, useProjectComments } from "./hooks/useProjectActions";
-import GpbHeader from "./components/GpbHeader";
+import { useDeleteProject, useProjectComments } from "./hooks/useProjectActions";import GpbHeader from "./components/GpbHeader";
 import BudgetCards from "./components/BudgetCards";
 import UpdateStatusModal from "./components/UpdateStatusModal";
 import ScannedCopyViewer from "./components/ScannedCopyViewer";
@@ -56,6 +55,7 @@ export default function ProjectContent({ sidebarOpen, backPath = "/gpb" }) {
   const statusUpdate = useGpbStatusUpdate({
     gpbId: gpb.gpbId,
     gpbStatus,
+    forImplementation: gpb.forImplementation,
     onUpdated: () => gpb.fetchProjects({ quiet: true }),
     onError: (message) => showToast(message, "error"),
   });
@@ -103,6 +103,7 @@ export default function ProjectContent({ sidebarOpen, backPath = "/gpb" }) {
         totalGadBudget={budgetSummary?.usedBudget}
         onBack={() => router.push(backPath)}
         onViewScannedCopy={viewer.openViewer}
+        forImplementation={gpb.forImplementation}
       />
 
       {statusUpdate.open && (
@@ -118,6 +119,9 @@ export default function ProjectContent({ sidebarOpen, backPath = "/gpb" }) {
           setStatusType={statusUpdate.setStatusType}
           setUpdateStatusModal={statusUpdate.setUpdateStatusModal}
           statusType={statusUpdate.statusType}
+          forImplementation={gpb.forImplementation}
+          implementationField={statusUpdate.implementationField}
+          setImplementationField={statusUpdate.setImplementationField}
         />
       )}
 

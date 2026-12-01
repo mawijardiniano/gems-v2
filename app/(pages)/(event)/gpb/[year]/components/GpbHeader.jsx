@@ -1,8 +1,12 @@
 "use client";
 
 import React from "react";
-import { FiArrowLeft, FiEye, FiInfo } from "react-icons/fi";
+import { FiArrowLeft, FiCheckCircle, FiEye, FiInfo } from "react-icons/fi";
 import PrintGPB from "../../../components/Print/PrintGPB";
+import {
+  canMarkForImplementation,
+  gpbStatusLabel,
+} from "@/data/lib/gpbStatus";
 
 const BADGE_STYLES = {
   approved: {
@@ -19,8 +23,9 @@ const BADGE_STYLES = {
   },
 };
 
-/* Title, status badge, status reason, scanned-copy link and print button of
-   the GPB year page. */
+/* Title, status badge, "For implementation" tag, status reason, scanned-copy
+   link and print button of the GPB year page. The flag itself is set in the
+   Update Status modal. */
 export default function GpbHeader({
   year,
   status,
@@ -30,7 +35,10 @@ export default function GpbHeader({
   totalGadBudget,
   onBack,
   onViewScannedCopy,
+  forImplementation = false,
 }) {
+  const showImplementation =
+    forImplementation && canMarkForImplementation(status);
   const style = BADGE_STYLES[status] || BADGE_STYLES.default;
 
   return (
@@ -62,8 +70,14 @@ export default function GpbHeader({
               className={`inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full capitalize ${style.badge}`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-              {status || "draft"}
+              {gpbStatusLabel(status)}
             </span>
+            {showImplementation && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full bg-success-subtle text-success border border-success-border">
+                <FiCheckCircle className="h-3.5 w-3.5" />
+                For implementation
+              </span>
+            )}
           </div>
 
           {gpbStatus?.reason && (
