@@ -22,6 +22,7 @@ import {
   FaSitemap,
   FaBook,
   FaFlask,
+  FaUserFriends,
 } from "react-icons/fa";
 import { FaArrowRightFromBracket } from "react-icons/fa6";
 import Link from "next/link";
@@ -82,6 +83,12 @@ export default function Sidebar({ open, setOpen, role }) {
           href: "/gfps",
           icon: <FaClipboardList size={14} />,
           key: "gfps",
+        },
+        {
+          name: "GAD Coordinators",
+          href: "/gad-coordinators",
+          icon: <FaUserFriends size={14} />,
+          key: "gad-coordinators",
         },
       ],
     },
@@ -205,7 +212,8 @@ export default function Sidebar({ open, setOpen, role }) {
     }
     if (
       pathname?.startsWith("/university-officials") ||
-      pathname?.startsWith("/gfps")
+      pathname?.startsWith("/gfps") ||
+      pathname?.startsWith("/gad-coordinators")
     ) {
       setShowStructure(true);
     }

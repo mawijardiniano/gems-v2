@@ -47,6 +47,7 @@ export const BREADCRUMB_ROUTE_PREVIEW = [
   { path: "/project-monitoring/academic-projects", role: "event" },
   { path: "/university-officials", role: "event" },
   { path: "/gfps", role: "event" },
+  { path: "/gad-coordinators", role: "event" },
   { path: "/gaa-budget", role: "event" },
   { path: "/gpb", role: "event" },
   { path: "/gpb/2025", role: "event" },

@@ -5,6 +5,7 @@ import AcademicProject from "@/models/academicProject";
 import ResearchExtensionProject from "@/models/researchExtensionProject";
 import GPB from "@/models/gpb";
 import GFPS from "@/models/gfps";
+import OrgIssuance from "@/models/orgIssuance";
 import { canViewEventReport } from "@/data/lib/eventAccess";
 import { canViewProjectDetails } from "@/data/lib/projectAccess";
 import { canAccessGpb, EVENT_ROLE_PAGE_ACCESS } from "@/data/lib/roleAccess";
@@ -28,6 +29,7 @@ import { fileKeyKind, uploaderOfKey } from "@/data/lib/fileKeyKinds";
  * - GPB scanned copies: the GPB roles
  * - knowledge resources: the knowledge-resource roles
  * - GFPS issuances: the roles that can open the GFPS page
+ * - officials / coordinators memos: the roles that can open those pages
  * - anything else (audit archives, unknown folders): Admin only
  *
  * A file nobody has saved onto a record yet (still in an open form) is
@@ -53,6 +55,8 @@ export async function canReadStoredFile(user, key) {
       return canReadGpbScan(user, key);
     case "gfps-issuance":
       return canReadGfpsIssuance(user, key);
+    case "org-issuance":
+      return canReadOrgIssuance(user, key);
     default:
       return false;
   }
@@ -104,5 +108,17 @@ async function canReadGfpsIssuance(user, key) {
   const role = normalizeRole(user.role);
   if ((EVENT_ROLE_PAGE_ACCESS[role] || []).includes("gfps")) return true;
   const used = await GFPS.exists({ "issuance.file.key": key });
+  return !used && isUploader(user, key);
+}
+
+/* Memos on the University Officials and GAD Coordinators pages: the roles that
+   can open either page may read them. A memo not yet saved onto a record is
+   readable only by whoever uploaded it. */
+async function canReadOrgIssuance(user, key) {
+  const pages = EVENT_ROLE_PAGE_ACCESS[normalizeRole(user.role)] || [];
+  if (pages.includes("university-officials") || pages.includes("gad-coordinators")) {
+    return true;
+  }
+  const used = await OrgIssuance.exists({ "file.key": key });
   return !used && isUploader(user, key);
 }

@@ -15,8 +15,9 @@ export async function GET(req) {
   if (error) return NextResponse.json({ error }, { status });
   await connectDB();
 
-  const [{ default: GFPS }, setting] = await Promise.all([
+  const [{ default: GFPS }, { default: GadCoordinators }, setting] = await Promise.all([
     import("@/models/gfps"),
+    import("@/models/gadCoordinators"),
     SystemSetting.findOne({ key: "active_term" }).lean(),
   ]);
   const activeYear = normalizeAcademicYear(setting?.value?.school_year);
@@ -25,12 +26,15 @@ export async function GET(req) {
      than a per-year snapshot: the distinct `startDate` values map to the years
      the appointments opened in. GFPS still stores a year tag, so both are
      unioned and the dropdown never misses one side. */
-  const [termStarts, gfpsYears] = await Promise.all([
+  const [termStarts, gfpsYears, coordinatorYears] = await Promise.all([
     OfficialTerm.distinct("startDate"),
     GFPS.distinct("academic_year"),
+    GadCoordinators.distinct("academic_year"),
   ]);
   const officialYears = academicYearsFromTermStarts(termStarts);
-  const years = sortAcademicYearsDesc([...officialYears, ...gfpsYears]);
+  const years = sortAcademicYearsDesc([
+    ...new Set([...officialYears, ...gfpsYears, ...coordinatorYears]),
+  ]);
   if (activeYear && !years.includes(activeYear)) years.unshift(activeYear);
 
   /* Terms with no start date cannot be attributed to a year. The migration set
