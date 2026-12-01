@@ -146,6 +146,21 @@ const REPORT_TYPES = [
     label: "University Officials as of a Memo",
     mode: "download",
   },
+  {
+    value: "officials-by-office",
+    label: "University Officials by Office",
+    mode: "download",
+  },
+  {
+    value: "seat-history",
+    label: "Seat History (All Seats)",
+    mode: "download",
+  },
+  {
+    value: "officials-changes",
+    label: "University Officials Changes in a Period",
+    mode: "download",
+  },
 ];
 
 /* Live sex-disaggregated PDF. The API locks scoped roles (Dean, GAD
@@ -248,6 +263,17 @@ export default function ReportsContent({ scopeCollege = "" }) {
      ("" = the newest, which the API uses by default). */
   const [officialMemos, setOfficialMemos] = useState([]);
   const [officialMemo, setOfficialMemo] = useState("");
+  /* Seat History and Changes in a Period: a date range ("" = the academic
+     year's Aug 1 / Jul 31). Officials by Office: the day to read ("" = today
+     in the current year, else Aug 1). Reset when the year changes. */
+  const [rangeFrom, setRangeFrom] = useState("");
+  const [rangeTo, setRangeTo] = useState("");
+  const [officeAsOf, setOfficeAsOf] = useState("");
+  useEffect(() => {
+    setRangeFrom("");
+    setRangeTo("");
+    setOfficeAsOf("");
+  }, [year]);
   const [generating, setGenerating] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -505,6 +531,18 @@ export default function ReportsContent({ scopeCollege = "" }) {
             ? `&issuance=${encodeURIComponent(officialMemo)}`
             : "";
         endpoint = `/api/reports/officials-as-of?year=${encodeURIComponent(year)}${memoParam}`;
+      } else if (type === "seat-history" || type === "officials-changes") {
+        /* The filters' dates apply when this is the report type there; the
+           quick-download list uses the whole academic year. */
+        const own = reportType === type;
+        const range =
+          (own && rangeFrom ? `&from=${rangeFrom}` : "") +
+          (own && rangeTo ? `&to=${rangeTo}` : "");
+        endpoint = `/api/reports/${type}?year=${encodeURIComponent(year)}${range}`;
+      } else if (type === "officials-by-office") {
+        const asOf =
+          reportType === type && officeAsOf ? `&as_of=${officeAsOf}` : "";
+        endpoint = `/api/reports/officials-by-office?year=${encodeURIComponent(year)}${asOf}`;
       }
 
       const res = await axios.get(endpoint, { responseType: "blob" });
@@ -531,6 +569,9 @@ export default function ReportsContent({ scopeCollege = "" }) {
         "gfps-memo-history": `gfps-memo-history-${year}.pdf`,
         "officials-memo-history": `officials-memo-history-${year}.pdf`,
         "officials-as-of": `officials-as-of-memo-${year}.pdf`,
+        "officials-by-office": `officials-by-office-${year}.pdf`,
+        "seat-history": `seat-history-${year}.pdf`,
+        "officials-changes": `officials-changes-${year}.pdf`,
       };
       const filename =
         (res.headers?.["content-disposition"] || "").split("filename=")[1] ||
@@ -556,7 +597,10 @@ export default function ReportsContent({ scopeCollege = "" }) {
                 ? "No University Officials memo recorded for this academic year."
                 : type === "officials-as-of" && err?.response?.status === 400
                   ? "That memo has no effectivity or date issued. Add one on the University Officials page."
-                  : "Could not generate the report. Please try again.",
+                  : ["seat-history", "officials-changes", "officials-by-office"].includes(type) &&
+                      err?.response?.status === 400
+                    ? "Check the dates: they must be valid, and To cannot be before From."
+                    : "Could not generate the report. Please try again.",
       );
     } finally {
       setGenerating(false);
@@ -860,6 +904,65 @@ export default function ReportsContent({ scopeCollege = "" }) {
                 {reportType === "milestones"
                   ? "Calendar quarters (Q1 = Jan–Mar … Q4 = Oct–Dec) covering the whole academic year. Each milestone follows its target date (actual date when no target is set); undated ones are listed at the end of the report."
                   : "Calendar quarters (Q1 = Jan–Mar … Q4 = Oct–Dec) covering the whole academic year. Projects follow their start date, events their start date; undated ones are listed at the end of the report."}
+              </p>
+            </div>
+          )}
+
+          {(reportType === "seat-history" || reportType === "officials-changes") && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="report-range-from"
+                  className="text-sm font-medium text-fg-3 mb-1 block"
+                >
+                  From
+                </label>
+                <input
+                  id="report-range-from"
+                  type="date"
+                  value={rangeFrom}
+                  onChange={(e) => setRangeFrom(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="report-range-to"
+                  className="text-sm font-medium text-fg-3 mb-1 block"
+                >
+                  To
+                </label>
+                <input
+                  id="report-range-to"
+                  type="date"
+                  value={rangeTo}
+                  onChange={(e) => setRangeTo(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
+                />
+              </div>
+              <p className="sm:col-span-2 text-xs text-fg-muted -mt-1">
+                Leave blank for the whole academic year (Aug 1 – Jul 31).
+              </p>
+            </div>
+          )}
+
+          {reportType === "officials-by-office" && (
+            <div>
+              <label
+                htmlFor="report-office-as-of"
+                className="text-sm font-medium text-fg-3 mb-1 block"
+              >
+                As of
+              </label>
+              <input
+                id="report-office-as-of"
+                type="date"
+                value={officeAsOf}
+                onChange={(e) => setOfficeAsOf(e.target.value)}
+                className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
+              />
+              <p className="text-xs text-fg-muted mt-1">
+                Leave blank for today (or Aug 1 for a past academic year).
               </p>
             </div>
           )}
