@@ -65,7 +65,7 @@ export function parseOrgIssuanceBody(body, { user, previousKey = null }) {
 
 /* Newest first: the memo in force is the one with the latest effectivity
    (falling back to the date issued, then to when it was recorded). */
-const memoTime = (m) =>
+export const memoTime = (m) =>
   new Date(m.effectivity || m.date || m.createdAt || 0).getTime();
 
 export function sortOrgIssuances(list) {

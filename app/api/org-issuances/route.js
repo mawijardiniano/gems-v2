@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/data/lib/db";
 import OrgIssuance from "@/models/orgIssuance";
+import GFPS from "@/models/gfps";
+import { carryCommittee } from "@/data/lib/gfpsServer";
+import { pickCopySource } from "@/data/lib/gfpsSnapshots";
 import { requireAuth } from "@/data/lib/auth";
 import { requireOrgStructureEditor } from "@/data/lib/officialsAccess";
 import { EVENT_ROLE_PAGE_ACCESS } from "@/data/lib/roleAccess";
@@ -20,7 +23,7 @@ function canReadScope(user, scope) {
 }
 
 /**
- * GET /api/org-issuances?scope=university-officials|gad-coordinators&academic_year=2026-2027
+ * GET /api/org-issuances?scope=university-officials|gad-coordinators|gfps&academic_year=2026-2027
  * -> { data: [memo, ...] } newest first; the first one is in force.
  */
 export async function GET(req) {
@@ -51,6 +54,8 @@ export async function GET(req) {
  *
  * Records one more memo for the year. Editors only (Admin, GAD Focal Person).
  * The file must already be uploaded to the `org-issuance` folder by this caller.
+ * A GFPS memo also gets its committee (startGfpsCommittee below); the
+ * response's `committee` says how.
  */
 export async function POST(req) {
   const { user, error, status } = await requireOrgStructureEditor(req);
@@ -79,6 +84,22 @@ export async function POST(req) {
     created_by: user._id,
   });
 
+  let committee = null;
+  if (scope === "gfps") {
+    try {
+      committee = await startGfpsCommittee(doc);
+    } catch (err) {
+      /* A GFPS memo without its committee would show an empty chart as "in
+         force", so the memo is withdrawn rather than left half-made. */
+      console.error("GFPS memo: committee not created", err);
+      await OrgIssuance.deleteOne({ _id: doc._id });
+      return Response.json(
+        { success: false, error: "Could not set up the committee for this memo. Try again." },
+        { status: 500 },
+      );
+    }
+  }
+
   await logActivity({
     req,
     action: "ORG_ISSUANCE_CREATE",
@@ -91,8 +112,42 @@ export async function POST(req) {
       academic_year: academicYear,
       number: parsed.fields.number,
       has_file: Boolean(parsed.fields.file.key),
+      ...(committee ? { committee: committee.mode, copied: committee.copied } : {}),
     },
   });
 
-  return Response.json({ success: true, data: doc.toObject() });
+  return Response.json({ success: true, data: doc.toObject(), committee });
+}
+
+/**
+ * Gives a new GFPS memo its committee.
+ *
+ * - The year's committee with no memo yet (a copy-forward, or members encoded
+ *   before the memo arrived) is taken over: that list is what this memo states.
+ * - Otherwise the committee of the memo this one amends is copied, so the
+ *   operator edits only what changed (pickCopySource).
+ * - A year with no committee at all gets none; the first save creates it.
+ *
+ * @returns {{ mode: "attached"|"copied"|"none", copied: number, from?: string }}
+ */
+async function startGfpsCommittee(memo) {
+  const year = memo.academic_year;
+  const committees = await GFPS.find({ academic_year: year }).lean();
+
+  const unattached = committees.find((c) => !c.issuance_ref);
+  if (unattached) {
+    await GFPS.updateOne({ _id: unattached._id }, { $set: { issuance_ref: memo._id } });
+    return { mode: "attached", copied: carryCommittee(unattached).copied };
+  }
+
+  const memos = sortOrgIssuances(
+    await OrgIssuance.find({ scope: "gfps", academic_year: year }).lean(),
+  );
+  const source = pickCopySource(memos, committees, memo);
+  if (!source) return { mode: "none", copied: 0 };
+
+  const { sections, copied } = carryCommittee(source);
+  await GFPS.create({ ...sections, academic_year: year, issuance_ref: memo._id });
+  const sourceMemo = memos.find((m) => String(m._id) === String(source.issuance_ref));
+  return { mode: "copied", copied, from: sourceMemo?.number || "" };
 }

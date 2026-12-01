@@ -55,9 +55,23 @@ const fileUrl = (key) => `/api/files/proxy?key=${encodeURIComponent(key)}`;
  * add, edit and remove memos on the active year; everyone else sees them
  * read-only.
  *
- * `scope` is "university-officials" or "gad-coordinators".
+ * `scope` is "university-officials", "gad-coordinators" or "gfps".
+ *
+ * `onChanged(result)` runs after a memo is saved or removed, with the API's
+ * response, for pages whose own data depends on the memos (GFPS keeps one
+ * committee per memo). `description` and `removeMessage(memo)` replace the
+ * default wording where a page needs to say more.
  */
-export default function OrgMemosCard({ scope, title, academicYear, canEdit, onToast }) {
+export default function OrgMemosCard({
+  scope,
+  title,
+  academicYear,
+  canEdit,
+  onToast,
+  onChanged,
+  description,
+  removeMessage,
+}) {
   const [memos, setMemos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -165,6 +179,7 @@ export default function OrgMemosCard({ scope, title, academicYear, canEdit, onTo
       setOpen(false);
       onToast?.("Memo saved.", "success");
       load();
+      onChanged?.({ action: editingId ? "update" : "create", ...json });
     } catch {
       setError("Network error");
     } finally {
@@ -175,7 +190,9 @@ export default function OrgMemosCard({ scope, title, academicYear, canEdit, onTo
   const remove = async (memo) => {
     const ok = await confirm({
       title: "Remove this memo?",
-      message: `${memo.number || "This memo"} and its attached file will be deleted.`,
+      message:
+        removeMessage?.(memo) ||
+        `${memo.number || "This memo"} and its attached file will be deleted.`,
       confirmLabel: "Remove",
       tone: "danger",
     });
@@ -189,6 +206,7 @@ export default function OrgMemosCard({ scope, title, academicYear, canEdit, onTo
       }
       onToast?.("Memo removed.", "success");
       load();
+      onChanged?.({ action: "remove", ...json });
     } catch {
       onToast?.("Network error", "error");
     }
@@ -207,8 +225,8 @@ export default function OrgMemosCard({ scope, title, academicYear, canEdit, onTo
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-fg">{title}</h3>
             <p className="text-xs text-fg-muted mt-0.5">
-              Memorandum or special order for AY {academicYear}. Add a new memo
-              whenever a designation changes; the latest one is in force.
+              {description ||
+                `Memorandum or special order for AY ${academicYear}. Add a new memo whenever a designation changes; the latest one is in force.`}
             </p>
           </div>
         </div>

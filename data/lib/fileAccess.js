@@ -102,21 +102,31 @@ async function canReadGpbScan(user, key) {
 }
 
 /* The GFPS issuance is shown on the GFPS page, so the roles that can open
-   that page may read it. An issuance not yet saved onto a GFPS record is
-   readable only by whoever uploaded it. */
+   that page may read it. An issuance not yet saved onto a record is readable
+   only by whoever uploaded it.
+
+   Files in this folder were uploaded when each year held one embedded memo.
+   scripts/migrate-gfps-issuances.mjs moves those memos into OrgIssuance rows
+   that keep the same key, so a key counts as in use on either record. */
 async function canReadGfpsIssuance(user, key) {
   const role = normalizeRole(user.role);
   if ((EVENT_ROLE_PAGE_ACCESS[role] || []).includes("gfps")) return true;
-  const used = await GFPS.exists({ "issuance.file.key": key });
+  const used =
+    (await GFPS.exists({ "issuance.file.key": key })) ||
+    (await OrgIssuance.exists({ "file.key": key }));
   return !used && isUploader(user, key);
 }
 
-/* Memos on the University Officials and GAD Coordinators pages: the roles that
-   can open either page may read them. A memo not yet saved onto a record is
-   readable only by whoever uploaded it. */
+/* Memos on the University Officials, GAD Coordinators and GFPS pages: the
+   roles that can open any of those pages may read them. A memo not yet saved
+   onto a record is readable only by whoever uploaded it. */
 async function canReadOrgIssuance(user, key) {
   const pages = EVENT_ROLE_PAGE_ACCESS[normalizeRole(user.role)] || [];
-  if (pages.includes("university-officials") || pages.includes("gad-coordinators")) {
+  if (
+    pages.includes("university-officials") ||
+    pages.includes("gad-coordinators") ||
+    pages.includes("gfps")
+  ) {
     return true;
   }
   const used = await OrgIssuance.exists({ "file.key": key });

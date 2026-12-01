@@ -2,15 +2,19 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/data/lib/db";
 import { requireAuth } from "@/data/lib/auth";
 import { canViewGpbReports } from "@/data/lib/roleAccess";
-import GFPS from "@/models/gfps";
+import mongoose from "mongoose";
+import { findGfpsCommittee } from "@/data/lib/gfpsSnapshots";
 import { ayFromYear, buildGfpsCompositionPdf } from "@/data/lib/orgStructureReports";
 
 /**
- * GET /api/reports/gfps-composition?year=2026
+ * GET /api/reports/gfps-composition?year=2026[&issuance=<memo id>]
  *
  * GFPS composition for AY 2026-2027: the constituting issuance, members by
  * sex per section, vacant memorandum seats, and the member list. Same
  * audience as the other university-wide reports.
+ *
+ * A year can hold one committee per memo. The report covers the committee in
+ * force (the newest memo) unless `issuance` names an earlier memo.
  */
 export async function GET(req) {
   try {
@@ -25,8 +29,13 @@ export async function GET(req) {
       return NextResponse.json({ message: "Valid academic year is required." }, { status: 400 });
     }
 
+    const issuance = new URL(req.url).searchParams.get("issuance") || "";
+    if (issuance && !mongoose.isValidObjectId(issuance)) {
+      return NextResponse.json({ message: "issuance must be a memo id." }, { status: 400 });
+    }
+
     await connectDB();
-    const gfps = await GFPS.findOne({ academic_year: ayFromYear(year) }).lean();
+    const { committee: gfps } = await findGfpsCommittee(ayFromYear(year), issuance);
     if (!gfps) {
       return NextResponse.json(
         { message: `No GFPS recorded for AY ${ayFromYear(year)}.` },

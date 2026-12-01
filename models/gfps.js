@@ -75,21 +75,37 @@ const TechnicalWorkingGroupSchema = new mongoose.Schema({
 });
 
 const GFPSchema = new mongoose.Schema({
-  // One GFPS committee snapshot per academic year (e.g. "2025-2026").
+  /* The academic year this committee belongs to (e.g. "2025-2026"). A year can
+     hold several committees, one per memo (see `issuance_ref`). */
   academic_year: {
     type: String,
     required: true,
-    unique: true,
     trim: true,
     match: [/^\d{4}-\d{4}$/, "academic_year must look like 2025-2026"],
+  },
+  /* The memo (OrgIssuance, scope "gfps") that constituted this committee.
+     A year is re-issued when the committee is amended mid-year, and each memo
+     states the whole committee, so each memo keeps its own copy of the member
+     list here instead of overwriting the earlier one. The memo in force is the
+     newest by effectivity (data/lib/gfpsSnapshots.js).
+
+     `null` is the committee of a year with no memo recorded yet (a fresh
+     copy-forward, or members encoded before the memo arrived). The first memo
+     added to that year takes this document over rather than copying it. */
+  issuance_ref: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "OrgIssuance",
+    default: null,
   },
   chairOrHeadOfAgency: MemberSchema,
   executiveCommittee: ExecutiveCommitteeSchema,
   technicalWorkingGroup: TechnicalWorkingGroupSchema,
   secretariat: [MemberSchema],
-  /* The memorandum or special order that constitutes the GFPS for this
-     academic year (PCW requires the committee to be created by an issuance).
-     Not carried by copy-forward: each year has its own issuance. */
+  /* LEGACY. The single memo a year held before memos moved to OrgIssuance.
+     Nothing writes it any more; scripts/migrate-gfps-issuances.mjs copies it
+     into an OrgIssuance row, points `issuance_ref` at that row, and (with
+     --unset-embedded) removes it. Kept in the schema only so that script can
+     still read it through the model. */
   issuance: {
     number: { type: String, trim: true, default: "" },
     date: { type: Date, default: null },
@@ -100,5 +116,17 @@ const GFPSchema = new mongoose.Schema({
     },
   },
 });
+
+/* One committee per (year, memo). A missing `issuance_ref` indexes as null, so
+   a year can also hold at most one committee with no memo.
+
+   This replaces the old `unique: true` on `academic_year` alone. Mongoose does
+   not drop an index the schema stopped declaring, so the old
+   `academic_year_1` index stays in the database — and refuses a second memo's
+   committee with E11000 — until scripts/migrate-gfps-issuances.mjs drops it. */
+GFPSchema.index(
+  { academic_year: 1, issuance_ref: 1 },
+  { unique: true, name: "academic_year_issuance_unique" },
+);
 
 export default mongoose.models.GFPS || mongoose.model("GFPS", GFPSchema);

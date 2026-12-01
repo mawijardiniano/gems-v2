@@ -3,12 +3,21 @@ import GFPS from "@/models/gfps";
 import { logActivity } from "@/data/lib/activityLog";
 import { requireOrgStructureEditor } from "@/data/lib/officialsAccess";
 import { NextResponse } from "next/server";
-import { GFPS_SECTION_KEYS } from "@/data/lib/gfpsServer";
+import OrgIssuance from "@/models/orgIssuance";
+import { carryCommittee } from "@/data/lib/gfpsServer";
+import { findGfpsCommittee } from "@/data/lib/gfpsSnapshots";
+import { sortOrgIssuances } from "@/data/lib/orgIssuanceServer";
 import { normalizeAcademicYear } from "@/data/lib/academicYear";
 
 /**
  * POST /api/gfps/copy-forward { from, to }
  * Clones the GFPS committee into an empty target AY.
+ *
+ * The source is the committee IN FORCE in `from` (its newest memo), since a
+ * year can hold one committee per memo. The copy is not tied to any of
+ * `from`'s memos: it lands with no memo, and the first memo added to `to`
+ * takes it over (see /api/org-issuances). If `to` already has memos but no
+ * committee, the copy is attached to the newest of them.
  *
  * This is a STRUCTURE copy. GFPS members are manual-first, so each carried row
  * is written as a typed row holding its own name and seat text — no roster
@@ -44,9 +53,10 @@ export async function POST(req) {
     );
   }
 
-  const [source, targetCount] = await Promise.all([
-    GFPS.findOne({ academic_year: from }).lean(),
+  const [{ committee: source }, targetCount, targetMemos] = await Promise.all([
+    findGfpsCommittee(from),
     GFPS.countDocuments({ academic_year: to }),
+    OrgIssuance.find({ scope: "gfps", academic_year: to }).lean(),
   ]);
 
   if (!source) {
@@ -62,69 +72,17 @@ export async function POST(req) {
     );
   }
 
-  const carried = [];
+  /* Only identity fields travel, and a row naming neither a person nor a seat
+     is dropped and counted (carryCommittee), so the operator can tell a
+     partial copy from an empty one. */
+  const { sections, copied, skipped: carried } = carryCommittee(source);
+  const newestMemo = sortOrgIssuances(targetMemos)[0] || null;
 
-  /* A carried row must never arrive in the new year blank. Only the identity
-     fields travel, and a row holding neither a name nor a seat is counted and
-     dropped so the operator can tell a partial copy from an empty one. */
-  const carryMember = (member = {}) => {
-    const text = String(member.official_text || "").trim();
-    /* A seat survives copy-forward whether or not anyone holds it: the position
-       comes from the memorandum and outlives the appointment, so an unfilled
-       seat is carried as an unfilled seat rather than as an unnamed member. */
-    const seatText = String(member.position_title || "").trim();
-
-    if (!text && !seatText) {
-      carried.push(member._id || "blank");
-      return null;
-    }
-
-    const row = {
-      position_title: seatText,
-      official_text: text,
-    };
-
-    /* Order and role travel only when present, so a copied row sorts and groups
-       on the new year exactly as it did on the old one. */
-    if (member.sort_order !== undefined && member.sort_order !== null) {
-      row.sort_order = member.sort_order;
-    }
-    if (member.role) row.role = member.role;
-    if (member.sex) row.sex = member.sex;
-
-    return row;
-  };
-
-  const carrySection = (section) => {
-    if (!section) return section;
-    if (Array.isArray(section)) {
-      return section.map(carryMember).filter(Boolean);
-    }
-    if (Array.isArray(section.members)) {
-      return {
-        ...section,
-        members: section.members.map(carryMember).filter(Boolean),
-      };
-    }
-    return carryMember(section);
-  };
-
-  const payload = { academic_year: to };
-  GFPS_SECTION_KEYS.forEach((key) => {
-    if (source[key] !== undefined) payload[key] = carrySection(source[key]);
+  const doc = await GFPS.create({
+    ...sections,
+    academic_year: to,
+    issuance_ref: newestMemo?._id || null,
   });
-
-  /* What will actually render: the rows that survived the identity test above.
-     Returned so the caller can tell a real copy from an empty one — a copy that
-     carried 46 pointers but resolved no names looks identical to success. */
-  const copied = GFPS_SECTION_KEYS.reduce((n, key) => {
-    const section = payload[key];
-    if (Array.isArray(section)) return n + section.length;
-    if (Array.isArray(section?.members)) return n + section.members.length;
-    return n + (section ? 1 : 0);
-  }, 0);
-
-  const doc = await GFPS.create(payload);
 
   await logActivity({
     req,
@@ -133,7 +91,13 @@ export async function POST(req) {
     resource_type: "gfps",
     resource_id: doc._id,
     severity: "info",
-    metadata: { from, to, carried: carried.length },
+    metadata: {
+      from,
+      to,
+      source_issuance: source.issuance_ref || null,
+      issuance: newestMemo?._id || null,
+      carried: carried.length,
+    },
   });
 
   return Response.json({

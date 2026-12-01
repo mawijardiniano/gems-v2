@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/data/lib/db";
 import OrgIssuance from "@/models/orgIssuance";
+import GFPS from "@/models/gfps";
 import { requireOrgStructureEditor } from "@/data/lib/officialsAccess";
 import { parseOrgIssuanceBody } from "@/data/lib/orgIssuanceServer";
 import { deleteFileFromBucket } from "@/data/lib/delete";
@@ -71,7 +72,8 @@ export async function PUT(req, { params }) {
   return Response.json({ success: true, data: doc });
 }
 
-/** DELETE /api/org-issuances/:id — remove one memo and its file. Editors only. */
+/** DELETE /api/org-issuances/:id — remove one memo and its file (and, for
+    GFPS, its committee). Editors only. */
 export async function DELETE(req, { params }) {
   const { error, status } = await requireOrgStructureEditor(req);
   if (error) return NextResponse.json({ error }, { status });
@@ -79,6 +81,25 @@ export async function DELETE(req, { params }) {
   const existing = await loadMemo(params);
   if (!existing) {
     return Response.json({ success: false, error: "Memo not found" }, { status: 404 });
+  }
+
+  /* A GFPS memo owns a committee. It goes with the memo — unless it is the
+     year's only committee, which is kept with no memo so removing a memo
+     recorded by mistake never wipes the members encoded under it. Done before
+     the memo is removed, so a failure leaves both in place. */
+  let committee = null;
+  if (existing.scope === "gfps") {
+    const committees = await GFPS.find({ academic_year: existing.academic_year })
+      .select("_id issuance_ref")
+      .lean();
+    const own = committees.find((c) => String(c.issuance_ref) === String(existing._id));
+    if (own && committees.length === 1) {
+      await GFPS.updateOne({ _id: own._id }, { $set: { issuance_ref: null } });
+      committee = "kept";
+    } else if (own) {
+      await GFPS.deleteOne({ _id: own._id });
+      committee = "deleted";
+    }
   }
 
   await OrgIssuance.deleteOne({ _id: existing._id });
@@ -95,8 +116,9 @@ export async function DELETE(req, { params }) {
       scope: existing.scope,
       academic_year: existing.academic_year,
       number: existing.number,
+      ...(committee ? { committee } : {}),
     },
   });
 
-  return Response.json({ success: true });
+  return Response.json({ success: true, committee });
 }

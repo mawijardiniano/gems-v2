@@ -317,6 +317,74 @@ export function makeFilterHelpers() {
   return { describeMember, filterSectionWithDetails };
 }
 
+/**
+ * Copies one member row into a new committee: from last year's into this
+ * year's (copy-forward), or from the memo in force into an amending memo.
+ *
+ * Only the identity fields travel. A seat survives whether or not anyone holds
+ * it: the position comes from the memorandum and outlives the appointment, so
+ * an unfilled seat is carried as an unfilled seat rather than as an unnamed
+ * member. A row with neither a name nor a seat is dropped (returns null) so
+ * the caller can count it.
+ */
+export function carryMember(member = {}) {
+  const text = String(member.official_text || "").trim();
+  const seatText = String(member.position_title || "").trim();
+  if (!text && !seatText) return null;
+
+  const row = { position_title: seatText, official_text: text };
+
+  /* Order and role travel only when present, so a copied row sorts and groups
+     in the new committee exactly as it did in the old one. */
+  if (member.sort_order !== undefined && member.sort_order !== null) {
+    row.sort_order = member.sort_order;
+  }
+  if (member.role) row.role = member.role;
+  if (member.sex) row.sex = member.sex;
+  return row;
+}
+
+/**
+ * Copies every section of a committee document.
+ *
+ * @returns {{ sections: object, copied: number, skipped: Array }} `sections`
+ *   holds one entry per section the source has; `copied` counts the rows that
+ *   survived as real members; `skipped` lists the ids of rows dropped because
+ *   they named neither a person nor a seat, so the operator can tell a partial
+ *   copy from an empty one.
+ */
+export function carryCommittee(source = {}) {
+  const skipped = [];
+  const carry = (member) => {
+    const row = carryMember(member);
+    if (!row) skipped.push(member?._id ? String(member._id) : "blank");
+    return row;
+  };
+
+  const carrySection = (section) => {
+    if (!section) return section;
+    if (Array.isArray(section)) return section.map(carry).filter(Boolean);
+    if (Array.isArray(section.members)) {
+      return { members: section.members.map(carry).filter(Boolean) };
+    }
+    return carry(section);
+  };
+
+  const sections = {};
+  GFPS_SECTION_KEYS.forEach((key) => {
+    if (source[key] !== undefined) sections[key] = carrySection(source[key]);
+  });
+
+  const copied = GFPS_SECTION_KEYS.reduce((n, key) => {
+    const section = sections[key];
+    if (Array.isArray(section)) return n + section.length;
+    if (Array.isArray(section?.members)) return n + section.members.length;
+    return n + (section ? 1 : 0);
+  }, 0);
+
+  return { sections, copied, skipped };
+}
+
 export function getGFPSMemberList(doc, sectionKey) {
   const section = doc?.[sectionKey];
   if (!section) return null;
