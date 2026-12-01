@@ -498,9 +498,13 @@ export default function GpbProjectsTable({
                                               <Button
                                                 variant="primary"
                                                 className="px-3 py-1 rounded"
+                                                /* View opens the project in Project
+                                                   Monitoring. It is listed there only
+                                                   once its year is marked For
+                                                   implementation. */
                                                 onClick={() =>
                                                   router.push(
-                                                    `/gpb/projects/${project._id}`,
+                                                    `/project-monitoring/gad-projects?focus=${project._id}`,
                                                   )
                                                 }
                                               >

@@ -189,20 +189,12 @@ export async function DELETE(req, { params }) {
     if (!existing) {
       return Response.json({ message: "GPB not found" }, { status: 404 });
     }
-    /* An approved plan is final until it is disapproved. The status is part
-       of the delete filter too, so an approval that lands between the check
-       and the delete is not lost. */
-    if (isGpbLocked(existing)) {
-      return Response.json({ message: GPB_LOCKED_MESSAGE }, { status: 409 });
-    }
-
-    const gpb = await GPB.findOneAndDelete({
-      _id: existing._id,
-      "status_of_gpb.status": { $ne: "approved" },
-    });
+    /* Any status may be deleted, approved by PCW included: the GAD Focal
+       Person needs to remove a plan PCW already acted on. */
+    const gpb = await GPB.findOneAndDelete({ _id: existing._id });
 
     if (!gpb) {
-      return Response.json({ message: GPB_LOCKED_MESSAGE }, { status: 409 });
+      return Response.json({ message: "GPB not found" }, { status: 404 });
     }
 
     /* The signed copy belongs to this plan alone. */

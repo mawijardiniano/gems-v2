@@ -33,20 +33,48 @@ export async function GET(req) {
 
   await connectDB();
 
+  /* Project Monitoring passes ?scope=monitoring: it lists only projects of GPB
+     years marked "For implementation". Every other caller (event pickers)
+     still gets every project. */
+  const scope = new URL(req.url).searchParams.get("scope");
+  const filter =
+    scope === "monitoring" ? await forImplementationProjectFilter() : {};
+
   /* Roles without the GPB or project pages (a Dean picking a project for an
      event) get picker fields only: budgets and the attendance of linked
      events used to reach every signed-in account through this list. */
   if (!canViewProjectDetails(user.role)) {
-    const picker = await Project.find().select(PROJECT_PICKER_FIELDS).lean();
+    const picker = await Project.find(filter)
+      .select(PROJECT_PICKER_FIELDS)
+      .lean();
     return Response.json({ data: picker });
   }
 
   /* Events are deep-populated so the actual accomplishment can be derived live
      from linked events + attendance instead of a stale saved snapshot. */
-  const projects = await Project.find().populate(PROJECT_EVENTS_POPULATE);
+  const projects = await Project.find(filter).populate(PROJECT_EVENTS_POPULATE);
   /* Sex counts come from the vault, not the encrypted legacy column. */
   await Promise.all(projects.map(hydrateProjectAttendanceSex));
   return Response.json({ data: projects.map(withGeneratedAccomplishment) });
+}
+
+/* Projects of GPB years marked "For implementation". A project is matched by
+   the plan's id list or, like GET /api/gpb/<year>, by its own year when the
+   plan's list was never filled in. */
+async function forImplementationProjectFilter() {
+  const plans = await GPB.find({
+    "for_implementation.enabled": true,
+    archived: { $ne: true },
+  })
+    .select("year projects")
+    .lean();
+  if (plans.length === 0) return { _id: { $in: [] } };
+  return {
+    $or: [
+      { _id: { $in: plans.flatMap((plan) => plan.projects || []) } },
+      { year: { $in: plans.map((plan) => plan.year) } },
+    ],
+  };
 }
 
 /* Bad input (a field of the wrong type) is the caller's 400; anything else is

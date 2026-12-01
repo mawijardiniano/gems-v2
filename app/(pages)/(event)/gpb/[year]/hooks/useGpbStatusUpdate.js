@@ -6,11 +6,21 @@ import {
   readJson,
   uploadFile,
 } from "@/data/lib/uploadClient";
+import { canMarkForImplementation } from "@/data/lib/gpbStatus";
 
-/* The "Update Status" modal: status, reason and an optional scanned copy. */
-export function useGpbStatusUpdate({ gpbId, gpbStatus, onUpdated, onError }) {
+/* The "Update Status" modal: status, reason, an optional scanned copy and the
+   "For implementation" flag (only for a plan approved or disapproved by PCW;
+   only flagged years feed Project Monitoring). */
+export function useGpbStatusUpdate({
+  gpbId,
+  gpbStatus,
+  forImplementation = false,
+  onUpdated,
+  onError,
+}) {
   const [open, setOpen] = useState(false);
   const [statusType, setStatusType] = useState("approved");
+  const [implementationField, setImplementationField] = useState(false);
   const [reasonField, setReasonField] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -24,6 +34,7 @@ export function useGpbStatusUpdate({ gpbId, gpbStatus, onUpdated, onError }) {
   const openModal = () => {
     setReasonField(gpbStatus?.reason || "");
     setStatusType(gpbStatus?.status || "approved");
+    setImplementationField(Boolean(forImplementation));
     setSelectedFile(null);
     setOpen(true);
   };
@@ -70,6 +81,29 @@ export function useGpbStatusUpdate({ gpbId, gpbStatus, onUpdated, onError }) {
       }
       uploadedKey = null;
 
+      /* Sent after the status, since the API only marks a plan PCW has acted
+         on. Going back to draft clears the flag server side, so nothing to
+         send then. */
+      if (
+        canMarkForImplementation(statusType) &&
+        implementationField !== Boolean(forImplementation)
+      ) {
+        const implRes = await fetch(`/api/gpb/implementation/${gpbId}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: implementationField }),
+        });
+        const implData = await readJson(implRes);
+        if (!implRes.ok) {
+          /* The status itself is saved; refresh so the page shows it. */
+          onUpdated?.();
+          throw new Error(
+            implData.error ||
+              "Status saved, but For implementation could not be updated.",
+          );
+        }
+      }
+
       setOpen(false);
       setReasonField("");
       setStatusType("approved");
@@ -92,6 +126,8 @@ export function useGpbStatusUpdate({ gpbId, gpbStatus, onUpdated, onError }) {
     setUpdateStatusModal,
     statusType,
     setStatusType,
+    implementationField,
+    setImplementationField,
     reasonField,
     setReasonField,
     selectedFile,

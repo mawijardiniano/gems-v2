@@ -12,6 +12,7 @@ export function useGpbYear(year) {
   const [loadError, setLoadError] = useState("");
   const [gpbId, setGpbId] = useState(null);
   const [gpbStatus, setGpbStatus] = useState(null);
+  const [forImplementation, setForImplementation] = useState(false);
   const [totalGAA, setTotalGAA] = useState(null);
   const [budgetSummary, setBudgetSummary] = useState(null);
 
@@ -42,6 +43,7 @@ export function useGpbYear(year) {
         setProjects((data.data.projects || []).map(normalizeGpbProject));
         setGpbId(data.data._id);
         setGpbStatus(data.data.status_of_gpb || null);
+        setForImplementation(Boolean(data.data.for_implementation?.enabled));
         /* "Total GAA" is the budget attached to this GPB — the one the
            dashboard and the matrix PDF show — not a separate lookup by year. */
         const linkedBudget = data.data.gaaBudgetId;
@@ -85,6 +87,7 @@ export function useGpbYear(year) {
     gpbId,
     gpbStatus,
     status: gpbStatus?.status,
+    forImplementation,
     totalGAA,
     budgetSummary,
     fetchProjects,

@@ -27,6 +27,7 @@ import { formatPeso } from "@/data/lib/money";
 import StatCard from "./[year]/components/StatCard";
 import { useDialog } from "@/hooks/useDialog";
 import Button from "@/components/ui/Button";
+import { gpbStatusLabel } from "@/data/lib/gpbStatus";
 
 
 function SkeletonCard() {
@@ -68,8 +69,8 @@ function StatusBadge({ status }) {
   };
   const s = (status || "draft").toLowerCase();
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border capitalize ${styles[s] || "bg-subtle text-fg-4 border-line"}`}>
-      {s}
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${styles[s] || "bg-subtle text-fg-4 border-line"}`}>
+      {gpbStatusLabel(s)}
     </span>
   );
 }
@@ -511,6 +512,11 @@ export default function ProjectContent2({ basePath = "/gpb" }) {
                           GPB
                         </span>
                         <StatusBadge status={item.status_of_gpb?.status} />
+                        {item.for_implementation?.enabled && (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border bg-success-subtle text-success border-success-border">
+                            For implementation
+                          </span>
+                        )}
                         {!item.gaaBudgetId && (
                           <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-subtle text-fg-muted border border-line">
                             Awaiting GAA budget

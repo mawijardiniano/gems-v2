@@ -148,6 +148,13 @@ export async function POST(req, { params }) {
               key: nextKey,
             },
           },
+          /* A plan sent back to draft is being rewritten, so it leaves
+             Project Monitoring until it is marked for implementation again. */
+          ...(nextStatus === "draft"
+            ? {
+                for_implementation: { enabled: false, at: null, by: null },
+              }
+            : {}),
         },
       },
       { new: true, runValidators: true },

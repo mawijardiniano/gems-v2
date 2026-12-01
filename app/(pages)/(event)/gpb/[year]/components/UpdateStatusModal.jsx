@@ -1,6 +1,10 @@
 "use client";
 
-import { gpbStatusOptions } from "@/data/lib/gpbStatus";
+import {
+  canMarkForImplementation,
+  gpbStatusLabel,
+  gpbStatusOptions,
+} from "@/data/lib/gpbStatus";
 import { useDialog } from "@/hooks/useDialog";
 import Button from "@/components/ui/Button";
 
@@ -18,6 +22,9 @@ export default function UpdateStatusModal({
   setStatusType,
   setUpdateStatusModal,
   statusType,
+  forImplementation = false,
+  implementationField = false,
+  setImplementationField,
 }) {
   const dialogRef = useDialog(saving ? null : () => setUpdateStatusModal(false));
 
@@ -50,9 +57,15 @@ export default function UpdateStatusModal({
           <div className="mb-4 rounded-lg bg-subtle border border-line-subtle p-3 text-sm">
             <p className="text-fg-4">
               Current status:{" "}
-              <span className="font-semibold capitalize">
-                {selectedGPBStatus?.status || "draft"}
+              <span className="font-semibold">
+                {gpbStatusLabel(selectedGPBStatus?.status)}
               </span>
+              {forImplementation && (
+                <span className="text-success font-medium">
+                  {" "}
+                  · For implementation
+                </span>
+              )}
             </p>
             {selectedGPBStatus?.reason && (
               <p className="text-fg-muted text-xs mt-1">
@@ -87,6 +100,29 @@ export default function UpdateStatusModal({
               </option>
             ))}
           </select>
+
+          {/* Under the status, once PCW has acted either way. Only plans
+              marked here show their projects in Project Monitoring. */}
+          {canMarkForImplementation(statusType) && (
+            <label className="mt-3 flex items-start gap-2.5 rounded-lg border border-line-subtle p-3 cursor-pointer hover:bg-subtle">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
+                checked={implementationField}
+                onChange={(e) => setImplementationField?.(e.target.checked)}
+              />
+              <span>
+                <span className="block text-sm font-medium text-fg-3">
+                  For implementation
+                </span>
+                <span className="block text-xs text-fg-muted">
+                  {implementationField
+                    ? "This GPB's projects and activities show in Project Monitoring."
+                    : "Check to show this GPB's projects and activities in Project Monitoring."}
+                </span>
+              </span>
+            </label>
+          )}
         </div>
 
         <div className="mb-5">
