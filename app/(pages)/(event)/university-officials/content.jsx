@@ -46,6 +46,7 @@ import PrintUniversityOfficials from "../components/Print/PrintUniversityOfficia
 import SeatHistoryPanel from "../components/SeatHistoryPanel";
 import PersonSearchField from "../components/PersonSearchField";
 import Button from "@/components/ui/Button";
+import OrgMemosCard from "../components/OrgMemosCard";
 
 /** Sentinel option value for the "+ Add new office…" entry in the picker. */
 const ADD_NEW_OFFICE_VALUE = "__add_new_office__";
@@ -1266,6 +1267,20 @@ export default function UniversityOfficialsContent() {
             Assign Official
           </Button>
         </div>
+      )}
+
+      {/* The year's designation memos. Shown even before any official is
+          assigned: the memo usually comes first. */}
+      {academicYear && (
+        <OrgMemosCard
+          scope="university-officials"
+          title="University Officials Memo"
+          academicYear={academicYear}
+          canEdit={canEdit}
+          onToast={(message, tone) =>
+            tone === "error" ? setError(message) : setSuccess(message)
+          }
+        />
       )}
 
       {/* ── Success / Error Banners ─────────────────────────────── */}

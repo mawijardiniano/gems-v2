@@ -26,6 +26,7 @@ export const EVENT_SECTION_TITLES = [
   { prefix: "/gad-ars", title: "GAD AR" },
   { prefix: "/reports", title: "Reports" },
   { prefix: "/gfps", title: "GFPS" },
+  { prefix: "/gad-coordinators", title: "GAD Coordinators" },
   { prefix: "/gpb", title: "GPB" },
   { prefix: "/events", title: "Events" },
 ];

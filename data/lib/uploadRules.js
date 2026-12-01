@@ -19,6 +19,8 @@ export const UPLOAD_FOLDER_RULES = {
   "milestone-proof": [".pdf", ".jpg", ".jpeg", ".png"],
   /* The memorandum or special order that constitutes the GFPS for a year. */
   "gfps/issuance": [...PDF_EXTS, ".jpg", ".jpeg", ".png"],
+  /* Memos behind University Officials and GAD Coordinators. */
+  "org-issuance": [...PDF_EXTS, ".jpg", ".jpeg", ".png"],
 };
 
 /** The server's per-file limit. */

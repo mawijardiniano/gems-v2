@@ -53,6 +53,7 @@ export const BREADCRUMB_LABELS = {
   "/project-monitoring/academic-projects": "Academic Projects",
   "/university-officials": "University Officials",
   "/gfps": "GFPS",
+  "/gad-coordinators": "GAD Coordinators",
   "/gaa-budget": "GAA Budget",
   "/gpb": "GPB",
   "/gpb/projects": "Projects",

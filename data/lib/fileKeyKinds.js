@@ -9,6 +9,8 @@ import { S3_FOLDER as KNOWLEDGE_FOLDER } from "./knowledgeResources.js";
 
 export const GPB_SCAN_FOLDER = "status/scanned";
 export const GFPS_ISSUANCE_FOLDER = "gfps/issuance";
+/* Memos behind University Officials and GAD Coordinators (models/orgIssuance). */
+export const ORG_ISSUANCE_FOLDER = "org-issuance";
 
 const FOLDER_KINDS = [
   [POSTER_FOLDER, "poster"],
@@ -18,6 +20,7 @@ const FOLDER_KINDS = [
   [GPB_SCAN_FOLDER, "gpb-scan"],
   [KNOWLEDGE_FOLDER, "knowledge"],
   [GFPS_ISSUANCE_FOLDER, "gfps-issuance"],
+  [ORG_ISSUANCE_FOLDER, "org-issuance"],
 ];
 
 const isSafeKey = (key) => {
