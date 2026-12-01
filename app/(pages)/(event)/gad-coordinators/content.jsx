@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { FaUserFriends, FaEdit, FaPlus, FaTrash, FaArrowUp, FaArrowDown } from "react-icons/fa";
 import OrgMemosCard from "../components/OrgMemosCard";
+import PrintGadCoordinators from "../components/Print/PrintGadCoordinators";
+import { DownloadMenu, QuickReportsMenu } from "../components/OrgExportMenus";
+import { canViewGpbReports } from "@/data/lib/roleAccess";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import ActionToast, { useActionToast } from "@/components/ActionToast";
@@ -42,6 +45,28 @@ export default function GadCoordinatorsContent() {
 
   const isArchived = Boolean(activeYear && academicYear && academicYear !== activeYear);
   const canEdit = role !== "gad coordinator" && !isArchived;
+  /* Print, Download and Quick reports: the roles that may download reports
+     (every role that can open this page today). */
+  const canExport = canViewGpbReports(role);
+  /* The memo in force (newest by effectivity), named on the printout. */
+  const [memoInForce, setMemoInForce] = useState(null);
+  const loadMemoInForce = useCallback(async (year) => {
+    if (!year) return;
+    try {
+      const res = await fetch(
+        `/api/org-issuances?scope=gad-coordinators&academic_year=${encodeURIComponent(year)}`,
+      );
+      const json = await res.json().catch(() => ({}));
+      setMemoInForce(res.ok && Array.isArray(json.data) ? json.data[0] || null : null);
+    } catch {
+      setMemoInForce(null);
+    }
+  }, []);
+  useEffect(() => {
+    loadMemoInForce(academicYear);
+  }, [academicYear, loadMemoInForce]);
+  /* Report routes take the academic year's first year: "2026-2027" -> 2026. */
+  const reportYear = academicYear ? Number(academicYear.slice(0, 4)) : null;
 
   useEffect(() => {
     (async () => {
@@ -217,9 +242,75 @@ export default function GadCoordinatorsContent() {
             )}
           </div>
         </div>
-        {canEdit && academicYear && (
-          <div className="flex items-center gap-3">
-            {!loading && members.length === 0 && (
+        {academicYear && (canEdit || canExport) && (
+          <div className="flex flex-wrap items-center gap-3">
+            {canExport && (
+              <>
+                <PrintGadCoordinators
+                  members={members}
+                  academicYear={academicYear}
+                  memo={memoInForce}
+                />
+                <DownloadMenu
+                  context={`The list on screen: AY ${academicYear}`}
+                  onError={(message) => showToast(message, "error")}
+                  groups={[
+                    {
+                      items: members.length
+                        ? [
+                            {
+                              key: "pdf",
+                              kind: "pdf",
+                              label: "Coordinators (PDF)",
+                              description: "Unit, name, designation, sex, with totals",
+                              url: `/api/reports/gad-coordinators?year=${reportYear}&format=pdf`,
+                            },
+                            {
+                              key: "xlsx",
+                              kind: "xlsx",
+                              label: "Coordinators (Excel)",
+                              description: "One row per coordinator, plus a Summary sheet",
+                              url: `/api/reports/gad-coordinators?year=${reportYear}&format=xlsx`,
+                            },
+                          ]
+                        : [],
+                    },
+                  ]}
+                />
+                <QuickReportsMenu
+                  onError={(message) => showToast(message, "error")}
+                  groups={[
+                    {
+                      heading: `AY ${academicYear}`,
+                      items: [
+                        members.length && {
+                          key: "sex",
+                          kind: "report",
+                          label: "Coordinators by Sex",
+                          description: "Female / male per designation and unit, % women",
+                          url: `/api/reports/gad-coordinators-sex?year=${reportYear}`,
+                        },
+                        {
+                          key: "coverage",
+                          kind: "report",
+                          label: "Coverage Check",
+                          description: "Colleges without a coordinator, alternates, sex not set",
+                          url: `/api/reports/gad-coordinators-coverage?year=${reportYear}`,
+                        },
+                        {
+                          key: "memos",
+                          kind: "report",
+                          label: "Memo List",
+                          description: "Every memo of the year: dates, subject, scanned copy",
+                          url: `/api/reports/org-memo-list?scope=gad-coordinators&year=${reportYear}`,
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </>
+            )}
+            {canEdit && !loading && members.length === 0 && (
               <button
                 type="button"
                 onClick={copyFromPrevious}
@@ -228,10 +319,12 @@ export default function GadCoordinatorsContent() {
                 Copy from previous year
               </button>
             )}
-            <Button variant="primary" onClick={() => openEditor()}>
-              {members.length ? <FaEdit className="h-3.5 w-3.5" /> : <FaPlus className="h-3.5 w-3.5" />}
-              {members.length ? "Edit coordinators" : "Add coordinators"}
-            </Button>
+            {canEdit && (
+              <Button variant="primary" onClick={() => openEditor()}>
+                {members.length ? <FaEdit className="h-3.5 w-3.5" /> : <FaPlus className="h-3.5 w-3.5" />}
+                {members.length ? "Edit coordinators" : "Add coordinators"}
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -249,6 +342,7 @@ export default function GadCoordinatorsContent() {
           academicYear={academicYear}
           canEdit={canEdit}
           onToast={showToast}
+          onChanged={() => loadMemoInForce(academicYear)}
         />
       )}
 
