@@ -181,6 +181,26 @@ const REPORT_TYPES = [
     label: "GFPS Change Log (Admin, GAD Focal Person)",
     mode: "download",
   },
+  {
+    value: "gad-coordinators",
+    label: "GAD Coordinators List",
+    mode: "download",
+  },
+  {
+    value: "gad-coordinators-sex",
+    label: "GAD Coordinators by Sex",
+    mode: "download",
+  },
+  {
+    value: "gad-coordinators-coverage",
+    label: "GAD Coordinators Coverage Check",
+    mode: "download",
+  },
+  {
+    value: "gad-coordinators-memos",
+    label: "GAD Coordinators Memo List",
+    mode: "download",
+  },
 ];
 
 /* Live sex-disaggregated PDF. The API locks scoped roles (Dean, GAD
@@ -571,6 +591,14 @@ export default function ReportsContent({ scopeCollege = "" }) {
         endpoint = `/api/reports/officials-by-office?year=${encodeURIComponent(year)}${asOf}`;
       } else if (type === "gfps-designation" || type === "gfps-change-log") {
         endpoint = `/api/reports/${type}?year=${encodeURIComponent(year)}`;
+      } else if (
+        type === "gad-coordinators" ||
+        type === "gad-coordinators-sex" ||
+        type === "gad-coordinators-coverage"
+      ) {
+        endpoint = `/api/reports/${type}?year=${encodeURIComponent(year)}`;
+      } else if (type === "gad-coordinators-memos") {
+        endpoint = `/api/reports/org-memo-list?scope=gad-coordinators&year=${encodeURIComponent(year)}`;
       } else if (type === "gfps-years") {
         const span = reportType === type ? `&span=${gfpsSpan}` : "";
         endpoint = `/api/reports/gfps-years?year=${encodeURIComponent(year)}${span}`;
@@ -607,6 +635,10 @@ export default function ReportsContent({ scopeCollege = "" }) {
         "gfps-designation": `gfps-by-designation-${year}.pdf`,
         "gfps-years": `gfps-year-to-year-${year}.pdf`,
         "gfps-change-log": `gfps-change-log-${year}.pdf`,
+        "gad-coordinators": `gad-coordinators-${year}.pdf`,
+        "gad-coordinators-sex": `gad-coordinators-by-sex-${year}.pdf`,
+        "gad-coordinators-coverage": `gad-coordinators-coverage-${year}.pdf`,
+        "gad-coordinators-memos": `gad-coordinators-memos-${year}.pdf`,
       };
       const filename =
         (res.headers?.["content-disposition"] || "").split("filename=")[1] ||
@@ -623,6 +655,9 @@ export default function ReportsContent({ scopeCollege = "" }) {
       setError(
         type === LIVE_SEX_DISAGGREGATED && err?.response?.status === 404
           ? "No live records found for this scope yet."
+          : (type === "gad-coordinators" || type === "gad-coordinators-sex") &&
+              err?.response?.status === 404
+            ? "No GAD Coordinators recorded for this academic year."
           : type === "gfps-change-log" && err?.response?.status === 403
             ? "Only Admin and GAD Focal Person can download the GFPS Change Log."
           : (type === "gfps-composition" ||

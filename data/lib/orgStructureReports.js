@@ -1579,3 +1579,246 @@ export function buildGfpsChangeLogPdf({ year, groups }) {
   drawFooter(doc, pageWidth, pageHeight);
   return doc.output("arraybuffer");
 }
+
+/* ------------------------------------------------------------------ */
+/* GAD Coordinators                                                   */
+/* ------------------------------------------------------------------ */
+
+const isAlternate = (designation) => /alternate/i.test(String(designation || ""));
+
+/** The roster rows as printed: unit, name, designation, sex (order kept). */
+export function gadCoordinatorRows(members) {
+  return (members || [])
+    .map((m) => ({
+      unit: String(m?.unit || "").trim(),
+      name: String(m?.name || "").trim(),
+      designation: String(m?.designation || "").trim(),
+      sex: normalizeOfficialSex(m?.sex),
+    }))
+    .filter((m) => m.unit || m.name);
+}
+
+/**
+ * Counts by sex: overall, per designation and per unit. Pure.
+ * Only named rows are counted; a unit listed with no name counts as vacant.
+ */
+export function gadCoordinatorsBySex(members) {
+  const rows = gadCoordinatorRows(members);
+  const named = rows.filter((r) => r.name);
+  const group = (keyOf, labelOf) => {
+    const map = new Map();
+    named.forEach((r) => {
+      const key = normKey(keyOf(r)) || "";
+      if (!map.has(key)) map.set(key, { label: labelOf(r) || "(Not set)", rows: [] });
+      map.get(key).rows.push(r);
+    });
+    return [...map.values()].map((g) => ({ label: g.label, ...countOfficialsBySex(g.rows) }));
+  };
+  return {
+    total: countOfficialsBySex(named),
+    vacant: rows.length - named.length,
+    byDesignation: group((r) => r.designation, (r) => r.designation),
+    byUnit: group((r) => r.unit, (r) => r.unit),
+  };
+}
+
+const memoLine = (memo) =>
+  memo
+    ? `Per ${memoLabel(memo)}${memoDates(memo) ? `, ${memoDates(memo)}` : ""}`
+    : "No memo recorded for this year";
+
+/**
+ * GAD Coordinators list: the roster as on the page, with its totals.
+ * @param {{ year: number, members: Array, memo?: object }} input
+ */
+export function buildGadCoordinatorsPdf({ year, members, memo }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const rows = gadCoordinatorRows(members);
+  const { total, vacant } = gadCoordinatorsBySex(members);
+
+  let y = drawTitle(doc, pageWidth, "GAD COORDINATORS", [`AY ${ayFromYear(year)}`, memoLine(memo)]);
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["#", "College / campus / office", "Name", "Designation", "Sex"]],
+    body: rows.length
+      ? rows.map((r, i) => [
+          i + 1,
+          r.unit || "—",
+          r.name ? r.name : { content: "(Vacant)", styles: { fontStyle: "italic" } },
+          r.designation || "—",
+          r.name ? sexLabel(r.sex) : "—",
+        ])
+      : [[{ content: "No GAD Coordinators recorded for this year.", colSpan: 5, styles: { halign: "center", fontStyle: "italic" } }]],
+    foot: rows.length
+      ? [[{
+          content: `${total.total} coordinator(s) · Female ${total.female} · Male ${total.male}${total.unspecified ? ` · Not set ${total.unspecified}` : ""}${vacant ? ` · Vacant ${vacant}` : ""} · ${womenShare(total)} women`,
+          colSpan: 5,
+        }]]
+      : undefined,
+    footStyles: { font: "times", fontStyle: "bold", fillColor: [229, 231, 235], textColor: 0 },
+    columnStyles: { 0: { halign: "center", cellWidth: 8 }, 4: { halign: "center", cellWidth: 18 } },
+  });
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/** Coordinators by Sex: overall, per designation and per unit. */
+export function buildGadCoordinatorsSexPdf({ year, members, memo }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const s = gadCoordinatorsBySex(members);
+
+  let y = drawTitle(doc, pageWidth, "GAD COORDINATORS BY SEX", [`AY ${ayFromYear(year)}`, memoLine(memo)]);
+  const table = (heading, label, groups) => {
+    y = drawHeading(doc, heading, y);
+    autoTable(doc, {
+      ...tableStyles,
+      startY: y,
+      head: [[label, "Female", "Male", "Not set", "Total", "% women"]],
+      body: groups.length
+        ? groups.map((g) => [g.label, g.female, g.male, g.unspecified, g.total, womenShare(g)])
+        : [[{ content: "No coordinators recorded.", colSpan: 6, styles: { fontStyle: "italic" } }]],
+      foot: [["Total", s.total.female, s.total.male, s.total.unspecified, s.total.total, womenShare(s.total)]],
+      footStyles: { font: "times", fontStyle: "bold", fillColor: [229, 231, 235], textColor: 0 },
+      columnStyles: Object.fromEntries([1, 2, 3, 4, 5].map((i) => [i, { halign: "center", cellWidth: 18 }])),
+    });
+    y = doc.lastAutoTable.finalY + 8;
+  };
+  table("By designation", "Designation", s.byDesignation);
+  table("By college / campus / office", "Unit", s.byUnit);
+  drawNote(doc, `% women is taken over coordinators whose sex is recorded.${s.vacant ? ` ${s.vacant} listed unit(s) have no name yet and are not counted.` : ""}`, Math.min(y - 4, pageHeight - 12));
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/**
+ * Coverage checks for the year's GAD Coordinators. Pure.
+ *
+ * `colleges` is the university's college list (data/lib/colleges.js): a
+ * college with no row at all is flagged for review — campuses and offices are
+ * not on that list, so they are only checked once they appear on the roster.
+ * Alternates are a review item, not a requirement.
+ */
+export function gadCoverageChecks({ members, memo, colleges = [] }) {
+  const rows = gadCoordinatorRows(members);
+  const checks = [];
+  const add = (label, ok, detail, failStatus = "fix") =>
+    checks.push({ label, status: ok ? "pass" : failStatus, detail });
+
+  add("Memo recorded for the year", Boolean(memo), memo ? memoLabel(memo) : "No memo. Add it on the GAD Coordinators page.");
+  add("Scanned copy of the memo uploaded", Boolean(memo?.file?.key), memo ? (memo.file?.key ? memo.file.name || "Uploaded" : "Not uploaded") : "No memo");
+
+  const units = new Map();
+  rows.forEach((r) => {
+    const key = normKey(r.unit);
+    if (!key) return;
+    if (!units.has(key)) units.set(key, { unit: r.unit, main: [], alternates: [] });
+    (isAlternate(r.designation) ? units.get(key).alternates : units.get(key).main).push(r);
+  });
+
+  const missingColleges = colleges.filter((c) => !units.has(normKey(c)));
+  add(
+    "Every college has a coordinator",
+    missingColleges.length === 0,
+    missingColleges.length ? `No entry: ${missingColleges.join("; ")}` : `${colleges.length} of ${colleges.length} colleges`,
+    "review",
+  );
+  const unnamed = rows.filter((r) => !r.name);
+  add("Every listed unit has a named coordinator", unnamed.length === 0, unnamed.length ? `No name: ${unnamed.map((r) => r.unit || "—").join("; ")}` : `${rows.length} row(s), all named`);
+  const noRows = rows.filter((r) => !r.unit);
+  add("Every coordinator has a unit", noRows.length === 0, noRows.length ? `No unit: ${noRows.map((r) => r.name).join("; ")}` : "All set");
+  const doubled = [...units.values()].filter((u) => u.main.filter((r) => r.name).length > 1);
+  add("One coordinator per unit (besides alternates)", doubled.length === 0, doubled.length ? `More than one: ${doubled.map((u) => u.unit).join("; ")}` : "No unit has two", "review");
+  const noAlternate = [...units.values()].filter((u) => !u.alternates.some((r) => r.name));
+  add("Every unit has an alternate", noAlternate.length === 0, noAlternate.length ? `No alternate: ${noAlternate.map((u) => u.unit).join("; ")}` : "All units", "review");
+  const sexNotSet = rows.filter((r) => r.name && r.sex === "unspecified");
+  add("Sex recorded for every coordinator", sexNotSet.length === 0, sexNotSet.length ? `Not set: ${sexNotSet.map((r) => r.name).join("; ")}` : `${rows.filter((r) => r.name).length} of ${rows.filter((r) => r.name).length}`);
+
+  return { checks, missingColleges };
+}
+
+/** Coverage Check: whether the year's coordinator roster is complete. */
+export function buildGadCoveragePdf({ year, members, memo, colleges = [] }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const { checks } = gadCoverageChecks({ members, memo, colleges });
+
+  let y = drawTitle(doc, pageWidth, "GAD COORDINATORS — COVERAGE CHECK", [`AY ${ayFromYear(year)}`, memoLine(memo)]);
+  const count = (st) => checks.filter((c) => c.status === st).length;
+  doc.setFont("times", "bold");
+  doc.setFontSize(10);
+  doc.text(`Result: ${count("pass")} of ${checks.length} checks pass · ${count("fix")} to fix · ${count("review")} to review`, M, y);
+  y += 3;
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["#", "Check", "Status", "Detail"]],
+    body: checks.map((c, i) => [i + 1, c.label, CHECK_STATUS[c.status].label, c.detail]),
+    columnStyles: { 0: { halign: "center", cellWidth: 8 }, 1: { cellWidth: 62 }, 2: { halign: "center", cellWidth: 20, fontStyle: "bold" } },
+    didParseCell: (data) => {
+      if (data.section !== "body" || data.column.index !== 2) return;
+      const st = Object.values(CHECK_STATUS).find((s) => s.label === data.cell.raw);
+      if (st) data.cell.styles.textColor = st.color;
+    },
+  });
+  y = doc.lastAutoTable.finalY + 4;
+  drawNote(doc, "Colleges come from the university's college list; campuses and offices are checked once they are on the roster. Alternates are a review item, not a requirement.", Math.min(y, pageHeight - 12));
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* Memo List (any org-structure scope)                                */
+/* ------------------------------------------------------------------ */
+
+const SCOPE_TITLES = {
+  "gad-coordinators": "GAD COORDINATORS",
+  "university-officials": "UNIVERSITY OFFICIALS",
+  gfps: "GFPS",
+};
+
+/**
+ * Memo List: every memo of the year for one page, oldest first, with its
+ * dates, subject, whether the scanned copy is on record, and which is in force.
+ * @param {{ year: number, scope: string, memos: Array }} input  memos newest first (as sorted by the app)
+ */
+export function buildOrgMemoListPdf({ year, scope, memos }) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const list = [...(memos || [])].reverse();
+  const inForceId = memos?.[0]?._id ? String(memos[0]._id) : "";
+
+  const y = drawTitle(doc, pageWidth, `${SCOPE_TITLES[scope] || "ORGANIZATIONAL STRUCTURE"} — MEMO LIST`, [
+    `AY ${ayFromYear(year)}`,
+    `${list.length} memo${list.length === 1 ? "" : "s"}, oldest first`,
+  ]);
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["#", "Memo", "Subject", "Date issued", "Effectivity", "Scanned copy", "Status"]],
+    body: list.length
+      ? list.map((m, i) => [
+          i + 1,
+          memoLabel(m),
+          m.subject || "",
+          reportDate(m.date) || "—",
+          reportDate(m.effectivity) || "—",
+          m.file?.key ? m.file.name || "On record" : "Not uploaded",
+          String(m._id) === inForceId ? "In force" : "Earlier",
+        ])
+      : [[{ content: "No memo recorded for this year.", colSpan: 7, styles: { halign: "center", fontStyle: "italic" } }]],
+    columnStyles: { 0: { halign: "center", cellWidth: 8 }, 3: { cellWidth: 26 }, 4: { cellWidth: 26 }, 6: { cellWidth: 20 } },
+  });
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
