@@ -64,6 +64,7 @@ export async function loadTermRows(filter) {
       header: t.position.header,
       name: t.position.name,
       seat_order: t.position.sort_order || 0,
+      official: t.official?._id ? String(t.official._id) : "",
       official_text: t.official?.name || "",
       sex: t.official?.sex || "unspecified",
       status: t.status || "substantive",

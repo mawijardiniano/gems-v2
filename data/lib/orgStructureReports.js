@@ -1236,3 +1236,346 @@ export function buildOfficialsByOfficePdf({ academicYear, asOf, seats, holders, 
   drawFooter(doc, pageWidth, pageHeight);
   return doc.output("arraybuffer");
 }
+
+/* ------------------------------------------------------------------ */
+/* Person History                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Every official's terms in date order, with the terms that overlap another
+ * of the same person's (two seats held at once). Pure.
+ *
+ * @param {Array} terms term rows ({ official, official_text, sex, header,
+ *   name, status, startDate, endDate, start_memo, end_memo })
+ * @returns {Array<{ name, sex, rows: Array, overlaps: number }>} sorted by name
+ */
+export function personHistory(terms) {
+  const people = new Map();
+  (terms || []).forEach((t) => {
+    const key = t.official || normKey(t.official_text);
+    if (!key) return;
+    if (!people.has(key)) people.set(key, { name: t.official_text || "", sex: t.sex || "unspecified", rows: [] });
+    people.get(key).rows.push({ ...t, start: utcDay(t.startDate), end: utcDay(t.endDate) });
+  });
+  return [...people.values()]
+    .map((p) => {
+      const rows = p.rows.filter((r) => r.start).sort((a, b) => a.start - b.start);
+      const far = new Date(8.64e15);
+      rows.forEach((r, i) => {
+        r.concurrentWith = rows
+          .filter((o, j) => j !== i && o.start <= (r.end || far) && r.start <= (o.end || far))
+          .map((o) => o.name);
+      });
+      return { ...p, rows, overlaps: rows.filter((r) => r.concurrentWith.length).length };
+    })
+    .filter((p) => p.rows.length)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Person History: every official with a term in the period, and every seat
+ * each one has held, in date order. Seats held at the same time are marked.
+ *
+ * @param {{ from: Date, to: Date, terms: Array }} input
+ *   `terms`: the whole history of each official who has a term in the period.
+ * @returns {ArrayBuffer}
+ */
+export function buildPersonHistoryPdf({ from, to, terms }) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const people = personHistory(terms);
+
+  let y = drawTitle(doc, pageWidth, "OFFICIALS' APPOINTMENT HISTORY", [
+    `Officials with a term in ${periodLine(from, to)}`,
+    `${people.length} official${people.length === 1 ? "" : "s"} · each one's whole history`,
+  ]);
+
+  const body = [];
+  people.forEach((p) =>
+    p.rows.forEach((r, i) =>
+      body.push(
+        [
+          i === 0
+            ? { content: `${p.name}\n(${sexLabel(p.sex)})`, rowSpan: p.rows.length, styles: { fontStyle: "bold" } }
+            : null,
+          r.name,
+          r.header,
+          STATUS_LABELS[r.status] || "Substantive",
+          reportDate(r.start),
+          r.end ? reportDate(r.end) : "present",
+          [r.start_memo?.number, r.end_memo?.number && `to: ${r.end_memo.number}`].filter(Boolean).join("\n"),
+          r.concurrentWith.length ? `Also: ${[...new Set(r.concurrentWith)].join("; ")}` : "",
+        ].filter((cell) => cell !== null),
+      ),
+    ),
+  );
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["Official", "Position", "Office", "Status", "From", "To", "Memo", "Held at the same time"]],
+    body: body.length
+      ? body
+      : [[{ content: "No official has a term in this period.", colSpan: 8, styles: { halign: "center", fontStyle: "italic" } }]],
+    columnStyles: { 0: { cellWidth: 42 }, 3: { cellWidth: 22 }, 4: { cellWidth: 22 }, 5: { cellWidth: 22 }, 6: { cellWidth: 34 } },
+  });
+  y = doc.lastAutoTable.finalY + 4;
+  drawNote(doc, "Terms carried over from the yearly records start on Aug 1 and end on Jul 31, so a handover on that boundary can read as one day of overlap.", Math.min(y, pageHeight - 12));
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* GFPS by Designation                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The committee's rows grouped by designation (seat title, case and spaces
+ * ignored). Rows with no designation are grouped last. Pure.
+ *
+ * @returns {Array<{ designation, rows: Array<{ section, name, sex, role }> }>}
+ */
+export function gfpsByDesignation(gfps) {
+  const groups = new Map();
+  GFPS_REPORT_SECTIONS.forEach((sec) =>
+    sectionRows(gfps || {}, sec).forEach((m) => {
+      const title = String(m.position_title || "").trim();
+      const key = title ? normKey(title) : "";
+      if (!groups.has(key)) groups.set(key, { designation: title, rows: [] });
+      groups.get(key).rows.push({
+        section: sec.label,
+        name: String(m.official_text || "").trim(),
+        sex: m.sex,
+        role: m.role || "",
+      });
+    }),
+  );
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === "") - (b === "") || 0)
+    .map(([, g]) => g);
+}
+
+/**
+ * GFPS by Designation: one block per designation with every section it sits
+ * in and who holds it there.
+ *
+ * @param {{ year: number, gfps: object, memo?: object }} input
+ * @returns {ArrayBuffer}
+ */
+export function buildGfpsDesignationPdf({ year, gfps, memo }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const groups = gfpsByDesignation(gfps);
+  const rows = groups.flatMap((g) => g.rows);
+  const named = rows.filter((r) => r.name);
+  const sexes = countOfficialsBySex(named);
+
+  let y = drawTitle(doc, pageWidth, "GFPS REPORT BY DESIGNATION", [
+    `AY ${ayFromYear(year)}`,
+    memo ? `Per ${memoLabel(memo)}${memoDates(memo) ? `, ${memoDates(memo)}` : ""}` : "No memo recorded for this committee",
+  ]);
+
+  const body = groups.flatMap((g) =>
+    g.rows.map((r, i) =>
+      [
+        i === 0
+          ? { content: g.designation || "(No designation)", rowSpan: g.rows.length, styles: { fontStyle: g.designation ? "bold" : "italic" } }
+          : null,
+        r.section,
+        r.name ? r.name : { content: "(Vacant)", styles: { fontStyle: "italic" } },
+        r.name ? sexLabel(r.sex) : "—",
+        r.role === "chair" ? "Chair" : r.role === "member" ? "Member" : "",
+      ].filter((cell) => cell !== null),
+    ),
+  );
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["Designation", "Section", "Held by", "Sex", "Role"]],
+    body: body.length
+      ? body
+      : [[{ content: "No members recorded.", colSpan: 5, styles: { halign: "center", fontStyle: "italic" } }]],
+    foot: [[
+      {
+        content: `Designations ${groups.filter((g) => g.designation).length} · Seats ${rows.length} · Filled ${named.length} · Vacant ${rows.length - named.length} · Female ${sexes.female} · Male ${sexes.male}${sexes.unspecified ? ` · Not set ${sexes.unspecified}` : ""}`,
+        colSpan: 5,
+      },
+    ]],
+    footStyles: { font: "times", fontStyle: "bold", fillColor: [229, 231, 235], textColor: 0 },
+    columnStyles: { 0: { cellWidth: 52 }, 3: { halign: "center", cellWidth: 18 }, 4: { cellWidth: 18 } },
+  });
+  y = doc.lastAutoTable.finalY + 4;
+  drawNote(doc, "Designations are matched by their text, ignoring case and spacing. Two spellings of one designation appear as two blocks.", Math.min(y, pageHeight - 12));
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* GFPS Year-to-Year                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * GFPS across academic years: one column per committee (per memo, oldest
+ * first; a year with no memo has one column), with composition counts, then
+ * each designation's holder in every column.
+ *
+ * @param {{ fromYear: number, toYear: number,
+ *           columns: Array<{ academicYear: string, memo: object|null, committee: object }> }} input
+ * @returns {ArrayBuffer}
+ */
+export function buildGfpsYearsPdf({ fromYear, toYear, columns }) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const cols = Array.isArray(columns) ? columns : [];
+
+  let y = drawTitle(doc, pageWidth, "GFPS ACROSS ACADEMIC YEARS", [
+    `AY ${ayFromYear(fromYear)} to AY ${ayFromYear(toYear)}`,
+    `${cols.length} committee${cols.length === 1 ? "" : "s"}, one column per memo, oldest first`,
+  ]);
+  const heading = (c) => `${c.academicYear}\n${c.memo ? memoLabel(c.memo) : "(no memo)"}`;
+
+  if (!cols.length) {
+    doc.setFont("times", "italic");
+    doc.setFontSize(10);
+    doc.text("No GFPS recorded for these years.", M, y);
+    drawFooter(doc, pageWidth, pageHeight);
+    return doc.output("arraybuffer");
+  }
+
+  const stats = cols.map((c) => {
+    const seats = [...committeeSeats(c.committee).values()];
+    const named = seats.filter((s) => s.name);
+    const all = GFPS_REPORT_SECTIONS.flatMap((sec) => sectionRows(c.committee, sec)).filter((m) => String(m.official_text || "").trim());
+    const sexes = countOfficialsBySex(all);
+    return { members: named.length, vacant: seats.length - named.length, ...sexes, share: womenShare(sexes) };
+  });
+  y = drawHeading(doc, "Composition", y);
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["", ...cols.map(heading)]],
+    body: [
+      ["Members", ...stats.map((s) => s.members)],
+      ["Female", ...stats.map((s) => s.female)],
+      ["Male", ...stats.map((s) => s.male)],
+      ["Sex not set", ...stats.map((s) => s.unspecified)],
+      ["Vacant seats", ...stats.map((s) => s.vacant)],
+      ["% women", ...stats.map((s) => s.share)],
+    ],
+    columnStyles: { 0: { fontStyle: "bold", cellWidth: 30 }, ...Object.fromEntries(cols.map((_, i) => [i + 1, { halign: "center" }])) },
+  });
+  y = doc.lastAutoTable.finalY + 8;
+
+  /* Designation rows: every seat title that appears in any column, in the
+     order first seen; a member with no title is keyed by name. */
+  const order = [];
+  const seen = new Set();
+  const perCol = cols.map((c) => committeeSeats(c.committee));
+  perCol.forEach((m) =>
+    m.forEach((r, key) => {
+      if (!seen.has(key)) {
+        seen.add(key);
+        order.push({ key, section: r.section, label: r.seat || "(No designation)" });
+      }
+    }),
+  );
+  if (y > pageHeight - 30) {
+    doc.addPage();
+    y = 14;
+  }
+  y = drawHeading(doc, "Holders by designation", y);
+  autoTable(doc, {
+    ...tableStyles,
+    startY: y,
+    head: [["Designation", "Section", ...cols.map(heading)]],
+    body: order.map((o) => [
+      o.label || "—",
+      o.section,
+      ...perCol.map((m) => {
+        const r = m.get(o.key);
+        if (!r) return "";
+        return r.name ? r.name : { content: "(Vacant)", styles: { fontStyle: "italic" } };
+      }),
+    ]),
+    columnStyles: { 0: { cellWidth: 46 }, 1: { cellWidth: 30 } },
+  });
+  y = doc.lastAutoTable.finalY + 4;
+  drawNote(doc, "A blank cell means the designation is not in that committee. Designations are matched by their text within a section.", Math.min(y, pageHeight - 12));
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
+
+/* ------------------------------------------------------------------ */
+/* GFPS Change Log                                                    */
+/* ------------------------------------------------------------------ */
+
+const ACTION_LABELS = {
+  GFP_CREATE: "Committee created",
+  GFP_UPDATE: "Committee edited",
+  GFP_COPY_FORWARD: "Copied from the previous year",
+  GFPS_YEAR_DELETE: "Year deleted",
+  GFPS_SEED_FROM_MEMO: "Seats seeded from the memo",
+  ORG_ISSUANCE_CREATE: "Memo added",
+  ORG_ISSUANCE_UPDATE: "Memo edited",
+  ORG_ISSUANCE_DELETE: "Memo removed",
+};
+
+/**
+ * GFPS Change Log: every recorded edit to the year's GFPS committees and
+ * memos, grouped by memo, oldest first.
+ *
+ * @param {{ year: number, groups: Array<{ title: string, entries: Array<{ at, by, action, description }> }> }} input
+ * @returns {ArrayBuffer}
+ */
+export function buildGfpsChangeLogPdf({ year, groups }) {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const list = (groups || []).filter((g) => g.entries.length);
+  const total = list.reduce((n, g) => n + g.entries.length, 0);
+
+  let y = drawTitle(doc, pageWidth, "GFPS CHANGE LOG", [
+    `AY ${ayFromYear(year)}`,
+    `${total} recorded change${total === 1 ? "" : "s"}, from the activity log`,
+  ]);
+  if (!list.length) {
+    doc.setFont("times", "italic");
+    doc.setFontSize(10);
+    doc.text("No change recorded for this year.", M, y);
+  }
+  const when = (d) =>
+    d
+      ? new Date(d).toLocaleString("en-US", {
+          timeZone: "Asia/Manila",
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "";
+
+  list.forEach((g) => {
+    if (y > pageHeight - 30) {
+      doc.addPage();
+      y = 14;
+    }
+    y = drawHeading(doc, g.title, y);
+    autoTable(doc, {
+      ...tableStyles,
+      startY: y,
+      head: [["When (Manila)", "By", "Change", "Details"]],
+      body: g.entries.map((e) => [when(e.at), e.by || "System", ACTION_LABELS[e.action] || e.action, e.description || ""]),
+      columnStyles: { 0: { cellWidth: 34 }, 1: { cellWidth: 34 }, 2: { cellWidth: 36 } },
+    });
+    y = doc.lastAutoTable.finalY + 7;
+  });
+
+  drawFooter(doc, pageWidth, pageHeight);
+  return doc.output("arraybuffer");
+}
