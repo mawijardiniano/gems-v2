@@ -6,6 +6,8 @@ import PrintGFPS from "../components/Print/PrintGFPS";
 import EditMemberModal from "./components/EditMemberModal";
 import SectionCard from "./components/SectionCard";
 import OrgMemosCard from "../components/OrgMemosCard";
+import { DownloadMenu, QuickReportsMenu } from "../components/OrgExportMenus";
+import { canViewGpbReports } from "@/data/lib/roleAccess";
 import { EmptyState, LoadingSkeleton } from "./components/ui";
 import {
   SECTIONS,
@@ -658,12 +660,108 @@ export default function GFPSManager() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <PrintGFPS
             className="justify-center items-center flex"
             SECTIONS={SECTIONS}
             gfps={gfps}
           />
+          {canViewGpbReports(role) && academicYear && (() => {
+            /* Report routes take the academic year's first year, and the
+               committee on screen: its memo when it has one (the in-force
+               committee is also the routes' default). */
+            const year = Number(academicYear.slice(0, 4));
+            const ref = gfps?.issuance_ref ? String(gfps.issuance_ref) : "";
+            const memoParam = ref ? `&issuance=${ref}` : "";
+            const memoName = viewedMemo?.number || (ref ? "this memo" : "no memo");
+            const hasCommittee = Boolean(gfps?._id);
+            /* The Change Log names who made each edit; the API allows only
+               the GFPS editors, so it is not offered to anyone else. */
+            const isEditor = ["admin", "gad focal person"].includes(String(role || "").toLowerCase());
+            const toast = (message) => showToast(message, "error");
+            return (
+              <>
+                <DownloadMenu
+                  context={`The committee on screen: AY ${academicYear}, ${memoName}`}
+                  onError={toast}
+                  groups={[
+                    {
+                      items: hasCommittee
+                        ? [
+                            {
+                              key: "pdf",
+                              kind: "pdf",
+                              label: "Committee (PDF)",
+                              description: "GFPS Composition for this memo",
+                              url: `/api/reports/gfps-composition?year=${year}${memoParam}`,
+                            },
+                            {
+                              key: "xlsx",
+                              kind: "xlsx",
+                              label: "Committee (Excel)",
+                              description: "Section, seat, name, sex, role + Summary sheet",
+                              url: `/api/reports/gfps-committee?year=${year}${memoParam}`,
+                            },
+                          ]
+                        : [],
+                    },
+                  ]}
+                />
+                <QuickReportsMenu
+                  onError={toast}
+                  groups={[
+                    {
+                      heading: "For the committee on screen",
+                      items: hasCommittee
+                        ? [
+                            {
+                              key: "compliance",
+                              kind: "report",
+                              label: "Compliance Checklist",
+                              description: `PASS / FIX / REVIEW for ${memoName}`,
+                              url: `/api/reports/gfps-compliance?year=${year}${memoParam}`,
+                            },
+                            {
+                              key: "designation",
+                              kind: "report",
+                              label: "By Designation",
+                              description: "Each seat, its sections and holders",
+                              url: `/api/reports/gfps-designation?year=${year}${memoParam}`,
+                            },
+                          ]
+                        : [],
+                    },
+                    {
+                      heading: "Across memos and years",
+                      items: [
+                        memos.length && {
+                          key: "memohistory",
+                          kind: "report",
+                          label: "Memo History",
+                          description: "What each memo changed this year",
+                          url: `/api/reports/gfps-memo-history?year=${year}`,
+                        },
+                        {
+                          key: "years",
+                          kind: "report",
+                          label: "Year-to-Year (3 years)",
+                          description: "Counts and % women per memo",
+                          url: `/api/reports/gfps-years?year=${year}&span=3`,
+                        },
+                        isEditor && {
+                          key: "log",
+                          kind: "report",
+                          label: "Change Log",
+                          description: "Who changed what, grouped by memo",
+                          url: `/api/reports/gfps-change-log?year=${year}`,
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </>
+            );
+          })()}
           {canEdit && !hasData && !loadingGfps && (
             <button
               onClick={handleCopyForward}
