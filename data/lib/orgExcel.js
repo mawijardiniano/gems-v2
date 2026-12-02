@@ -25,13 +25,15 @@ export function sheetName(name, taken = new Set()) {
   return candidate;
 }
 
-/* Midnight-UTC dates (how terms and memos are stored) are written as the same
-   calendar day in the workbook's local time, so Excel never shows the day
-   before. */
+/* ExcelJS turns a Date into an Excel serial from its UTC value, so a cell
+   shows the UTC calendar day. Terms and memos are stored as UTC midnight, so
+   they are written at UTC midnight of their own UTC day — never converted to
+   local midnight, which on a UTC+8 server is 16:00 UTC the day before and
+   showed every date one day early. */
 const asExcelDate = (value) => {
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 };
 
 /**
