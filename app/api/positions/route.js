@@ -35,7 +35,7 @@ import { cleanName, norm } from "@/data/lib/universityPositions";
 
 const FORBIDDEN = {
   success: false,
-  error: "Only the GAD focal person can manage positions",
+  error: "Only Admin and the GAD Focal Person can manage positions",
 };
 
 /** The academic year whose roster drives the per-seat assigned counts. */

@@ -22,7 +22,7 @@ import {
 
 const FORBIDDEN = {
   success: false,
-  error: "Only the GAD focal person can manage offices",
+  error: "Only Admin and the GAD Focal Person can manage offices",
 };
 
 /** The academic year whose roster drives the per-office assigned counts. */

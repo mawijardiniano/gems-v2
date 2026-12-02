@@ -5,6 +5,7 @@ import { requireAuth } from "@/data/lib/auth";
 import { logActivity, diffFields } from "@/data/lib/activityLog";
 import { normalizeAcademicYear } from "@/data/lib/academicYear";
 import { SIGNATORY_SLOTS, withoutMiddleName } from "@/data/lib/signatories";
+import { settingsEditRoles } from "@/data/lib/settingsAccess";
 
 
 /* Roles allowed to write a setting, per key.
@@ -15,11 +16,17 @@ import { SIGNATORY_SLOTS, withoutMiddleName } from "@/data/lib/signatories";
  * deliberately NOT here, even though it maintains GPB content day to day:
  * the signature must stay with the person whose name is on it.
  *
- * `active_term` decides which academic year every later record is filed under,
- * so it keeps the system administrators. This widening is scoped to the one
- * key and does not touch `active_term` or anything added later. */
+ * `active_term` decides which academic year every later record is filed under.
+ * The system administrators keep it, and the GAD Focal Person shares it with
+ * Admin on the common Settings page, which confirms before saving because the
+ * change moves where new records go. Keys not listed here stay with the system
+ * administrators (writeRolesFor). */
 const SETTING_WRITE_ROLES = {
-  report_signatories: ["admin", "gad focal person"],
+  /* Both follow the shared Settings page's list (data/lib/settingsAccess.js),
+     where Admin and the GAD Focal Person have the same rights. `active_term`
+     keeps ICTU Director, which had it before. */
+  report_signatories: settingsEditRoles("signatories"),
+  active_term: settingsEditRoles("term"),
 };
 
 /* The only keys this generic route serves. Other SystemSetting rows have

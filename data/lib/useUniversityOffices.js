@@ -49,11 +49,15 @@ export default function useUniversityOffices({
   academicYear = "",
   onError,
   onSuccess,
+  /* false = do not load: for a page that renders the list only for some roles
+     (the shared Settings page), so other roles do not request a list the API
+     refuses them. */
+  enabled = true,
 } = {}) {
   const [offices, setOffices] = useState(
     () => initialOffices || (includeCounts ? [] : buildDefaultOfficeRows()),
   );
-  const [loading, setLoading] = useState(Boolean(includeCounts));
+  const [loading, setLoading] = useState(Boolean(includeCounts) && enabled);
   const [busy, setBusy] = useState(false);
   /**
    * Inactive rows are always loaded and filtered client-side instead of being
@@ -182,10 +186,11 @@ export default function useUniversityOffices({
   );
 
   useEffect(() => {
+    if (!enabled) return;
     refresh({ academicYear });
     // Re-runs only when the requested year changes (or the shape of the
     // request does) so the counts follow the roster.
-  }, [refresh, academicYear]);
+  }, [refresh, academicYear, enabled]);
 
   /**
    * Adds an office.

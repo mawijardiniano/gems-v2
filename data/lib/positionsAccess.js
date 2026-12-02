@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { settingsEditRoles } from "./settingsAccess.js";
 
 /**
  * Who may add, rename, move or deactivate a university position (seat).
@@ -15,7 +16,9 @@ import jwt from "jsonwebtoken";
  * captures it at module scope, which makes this module untestable in isolation
  * (imports are hoisted, so a test cannot set the variable first).
  */
-export const POSITION_WRITE_ROLES = ["gad focal person"];
+/* Same rule as the office list: Admin and the GAD focal person, who share the
+   Settings page (data/lib/settingsAccess.js). */
+export const POSITION_WRITE_ROLES = settingsEditRoles("positions");
 
 /** Roles that may read the seat list from any authenticated session. */
 export const POSITION_READ_ROLES = [
