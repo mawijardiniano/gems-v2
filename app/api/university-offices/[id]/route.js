@@ -10,7 +10,7 @@ import { normalizeAcademicYear } from "@/data/lib/academicYear";
 
 const FORBIDDEN = {
   success: false,
-  error: "Only the GAD focal person can manage offices",
+  error: "Only Admin and the GAD Focal Person can manage offices",
 };
 
 /** Renames an office or (de)activates it. */

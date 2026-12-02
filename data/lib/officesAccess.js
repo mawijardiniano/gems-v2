@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { settingsEditRoles } from "./settingsAccess.js";
 
 /**
  * Who may add, rename or deactivate a university office.
@@ -15,7 +16,9 @@ import jwt from "jsonwebtoken";
  * captures it at module scope, which makes this module untestable in isolation
  * (imports are hoisted, so a test cannot set the variable first).
  */
-export const OFFICE_WRITE_ROLES = ["gad focal person"];
+/* Admin and the GAD focal person share the Settings page and the same rights
+   on it (data/lib/settingsAccess.js), so both may change the office list. */
+export const OFFICE_WRITE_ROLES = settingsEditRoles("offices");
 
 /** Roles that may read the office list from any authenticated session. */
 export const OFFICE_READ_ROLES = [

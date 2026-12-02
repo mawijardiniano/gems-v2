@@ -27,10 +27,12 @@ export default function useUniversityPositions({
   academicYear = "",
   onError,
   onSuccess,
+  /* false = do not load (see useUniversityOffices). */
+  enabled = true,
 } = {}) {
   const [positions, setPositions] = useState(() => initialPositions || []);
   const [offices, setOffices] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [busy, setBusy] = useState(false);
 
   /**
@@ -171,10 +173,11 @@ export default function useUniversityPositions({
   );
 
   useEffect(() => {
+    if (!enabled) return;
     refresh({ academicYear });
     // Re-runs only when the requested year changes (or the shape of the
     // request does) so the counts follow the roster.
-  }, [refresh, academicYear]);
+  }, [refresh, academicYear, enabled]);
 
   /**
    * Adds a seat under an office column.

@@ -29,7 +29,7 @@ export const BREADCRUMB_LABELS = {
   "/user-lists/students": "Students",
   "/user-lists/employees": "Employees",
   "/manage-role": "Manage Roles",
-  "/admin-settings": "Account Settings",
+  "/admin-settings": "Settings",
 
   /* (dashboard) */
   "/dashboard": "Overview",
