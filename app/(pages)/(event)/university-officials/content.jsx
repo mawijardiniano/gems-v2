@@ -48,6 +48,8 @@ import SeatHistoryPanel from "../components/SeatHistoryPanel";
 import PersonSearchField from "../components/PersonSearchField";
 import Button from "@/components/ui/Button";
 import OrgMemosCard from "../components/OrgMemosCard";
+import { DownloadMenu, QuickReportsMenu } from "../components/OrgExportMenus";
+import { canViewGpbReports } from "@/data/lib/roleAccess";
 
 /** Sentinel option value for the "+ Add new office…" entry in the picker. */
 const ADD_NEW_OFFICE_VALUE = "__add_new_office__";
@@ -1722,11 +1724,119 @@ export default function UniversityOfficialsContent() {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <PrintUniversityOfficials
             officials={assignments}
             academicYear={academicYear}
           />
+          {canViewGpbReports(role) && academicYear && (() => {
+            /* Report routes take the academic year's first year, and read
+               the chart's own day: "Year opening" is Aug 1, sent explicitly
+               because Officials by Office alone would default to today. */
+            const year = Number(academicYear.slice(0, 4));
+            const day = asOfDate || `${year}-08-01`;
+            const memoInForce = memos[0] || null;
+            const toast = (message) => setError(message);
+            return (
+              <>
+                <DownloadMenu
+                  context={`The chart as shown: AY ${academicYear}, as of ${shortDate(day)}`}
+                  onError={toast}
+                  groups={[
+                    {
+                      items: [
+                        {
+                          key: "pdf",
+                          kind: "pdf",
+                          label: "Roster (PDF)",
+                          description: "Every seat per office, vacant seats included",
+                          url: `/api/reports/officials-by-office?year=${year}&as_of=${day}`,
+                        },
+                        {
+                          key: "xlsx",
+                          kind: "xlsx",
+                          label: "Roster (Excel)",
+                          description: "One sheet per office, plus a Summary sheet",
+                          url: `/api/reports/officials-roster?year=${year}&as_of=${day}`,
+                        },
+                      ],
+                    },
+                  ]}
+                />
+                <QuickReportsMenu
+                  onError={toast}
+                  groups={[
+                    {
+                      heading: "For the chart on screen",
+                      items: [
+                        {
+                          key: "office",
+                          kind: "report",
+                          label: "Officials by Office",
+                          description: `As of ${shortDate(day)}, vacant seats included`,
+                          url: `/api/reports/officials-by-office?year=${year}&as_of=${day}`,
+                        },
+                        {
+                          key: "sex",
+                          kind: "report",
+                          label: "Leadership by Sex",
+                          description: "Seat holders on Aug 1, counted by sex",
+                          url: `/api/reports/leadership-sex?year=${year}`,
+                        },
+                        memoInForce && {
+                          key: "asof",
+                          kind: "report",
+                          label: "As of the memo in force",
+                          description: memoInForce.number || "Memo with no number",
+                          url: `/api/reports/officials-as-of?year=${year}&issuance=${memoInForce._id}`,
+                        },
+                      ],
+                    },
+                    {
+                      heading: `AY ${academicYear}`,
+                      items: [
+                        {
+                          key: "changes",
+                          kind: "report",
+                          label: "Changes in the year",
+                          description: "Who started and left, Aug 1 – Jul 31",
+                          url: `/api/reports/officials-changes?year=${year}`,
+                        },
+                        {
+                          key: "seats",
+                          kind: "report",
+                          label: "Seat History (all seats)",
+                          description: "Holders and vacant gaps",
+                          url: `/api/reports/seat-history?year=${year}`,
+                        },
+                        {
+                          key: "people",
+                          kind: "report",
+                          label: "Person History",
+                          description: "Every seat each official held",
+                          url: `/api/reports/person-history?year=${year}`,
+                        },
+                        {
+                          key: "memohistory",
+                          kind: "report",
+                          label: "Memo History",
+                          description: "What each memo started and ended",
+                          url: `/api/reports/officials-memo-history?year=${year}`,
+                        },
+                        {
+                          key: "memolist",
+                          kind: "report",
+                          label: "Memo List",
+                          description: "Every memo: dates, subject, scanned copy",
+                          url: `/api/reports/org-memo-list?scope=university-officials&year=${year}`,
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </>
+            );
+          })()}
           {canEdit && (
             <Button
               variant="primary"
