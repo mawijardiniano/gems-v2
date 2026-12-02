@@ -10,6 +10,7 @@ import { canViewGpbReports } from "@/data/lib/roleAccess";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import ActionToast, { useActionToast } from "@/components/ActionToast";
+import { useConfirm } from "@/components/ui/useConfirm";
 import { COLLEGES } from "@/data/lib/colleges";
 import {
   OFFICIAL_SEX_VALUES,
@@ -30,6 +31,7 @@ const blankRow = () => ({ unit: "", name: "", designation: "GAD Coordinator", se
 export default function GadCoordinatorsContent() {
   const role = useSelector((state) => state.auth.role);
   const { toast, show: showToast, hide: hideToast } = useActionToast();
+  const { confirm, confirmDialog } = useConfirm();
 
   const [academicYear, setAcademicYear] = useState("");
   const [yearOptions, setYearOptions] = useState([]);
@@ -44,7 +46,13 @@ export default function GadCoordinatorsContent() {
   const [formError, setFormError] = useState("");
 
   const isArchived = Boolean(activeYear && academicYear && academicYear !== activeYear);
-  const canEdit = role !== "gad coordinator" && !isArchived;
+  /* Same editors the server allows (ORG_STRUCTURE_EDITOR_ROLES), so no other
+     role sees an Edit button that only ends in "Forbidden". */
+  const isEditor = ["admin", "gad focal person"].includes(String(role || "").toLowerCase());
+  const canEdit = isEditor && !isArchived;
+  /* Index of the member being edited on its own, or null when the modal holds
+     the whole roster. */
+  const [editIndex, setEditIndex] = useState(null);
   /* Print, Download and Quick reports: the roles that may download reports
      (every role that can open this page today). */
   const canExport = canViewGpbReports(role);
@@ -124,7 +132,51 @@ export default function GadCoordinatorsContent() {
     return c;
   }, [members]);
 
+  const toRow = (m) => ({
+    unit: m.unit || "",
+    name: m.name || "",
+    designation: m.designation || "",
+    sex: normalizeOfficialSex(m.sex),
+  });
+
+  const openRowEditor = (i) => {
+    setEditIndex(i);
+    setRows([toRow(members[i])]);
+    setFormError("");
+    setOpen(true);
+  };
+
+  /* Saves the whole roster as given; the API replaces the year's list. */
+  const putRoster = async (list) => {
+    const res = await fetch("/api/gad-coordinators", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ academic_year: academicYear, members: list }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new Error(json.error || "Failed to save");
+  };
+
+  const removeMember = async (i) => {
+    const m = members[i];
+    const ok = await confirm({
+      title: "Remove this coordinator?",
+      message: `${m.name || m.unit || "This coordinator"} will be removed from the AY ${academicYear} roster.`,
+      confirmLabel: "Remove",
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      await putRoster(members.filter((_, idx) => idx !== i).map(toRow));
+      showToast("Coordinator removed.", "success");
+      load();
+    } catch (err) {
+      showToast(err.message || "Failed to remove", "error");
+    }
+  };
+
   const openEditor = (seed) => {
+    setEditIndex(null);
     const source = seed ?? members;
     setRows(
       source.length
@@ -173,24 +225,24 @@ export default function GadCoordinatorsContent() {
 
   const save = async () => {
     const kept = rows.filter((r) => r.unit.trim() || r.name.trim());
+    if (editIndex !== null && kept.length === 0) {
+      setFormError("Enter a college/office or a name, or use Remove instead.");
+      return;
+    }
+    /* Editing one member: put it back in its place in the full roster. */
+    const list =
+      editIndex === null
+        ? kept
+        : members.map((m, idx) => (idx === editIndex ? kept[0] : toRow(m)));
     setSaving(true);
     setFormError("");
     try {
-      const res = await fetch("/api/gad-coordinators", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ academic_year: academicYear, members: kept }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.success) {
-        setFormError(json.error || "Failed to save");
-        return;
-      }
+      await putRoster(list);
       setOpen(false);
-      showToast("GAD Coordinators saved.", "success");
+      showToast(editIndex === null ? "GAD Coordinators saved." : "Coordinator updated.", "success");
       load();
-    } catch {
-      setFormError("Network error");
+    } catch (err) {
+      setFormError(err.message || "Network error");
     } finally {
       setSaving(false);
     }
@@ -372,10 +424,11 @@ export default function GadCoordinatorsContent() {
                   <th className="px-5 py-2.5 font-medium">Name</th>
                   <th className="px-5 py-2.5 font-medium">Designation</th>
                   <th className="px-5 py-2.5 font-medium">Sex</th>
+                  {canEdit && <th className="px-5 py-2.5 font-medium text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-subtle">
-                {members.map((m) => (
+                {members.map((m, i) => (
                   <tr key={m._id}>
                     <td className="px-5 py-2.5 text-fg-2">{m.unit || "—"}</td>
                     <td className="px-5 py-2.5 text-fg font-medium">{m.name || <span className="text-fg-muted font-normal">Vacant</span>}</td>
@@ -383,6 +436,28 @@ export default function GadCoordinatorsContent() {
                     <td className="px-5 py-2.5 text-fg-3">
                       {m.sex && m.sex !== "unspecified" ? OFFICIAL_SEX_LABELS[m.sex] : "—"}
                     </td>
+                    {canEdit && (
+                      <td className="px-5 py-1.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openRowEditor(i)}
+                          aria-label={`Edit ${m.name || m.unit || "coordinator"}`}
+                          title="Edit"
+                          className="touch-target p-2 rounded-lg text-fg-muted hover:text-secondary-700 hover:bg-secondary-50 transition-colors"
+                        >
+                          <FaEdit className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeMember(i)}
+                          aria-label={`Remove ${m.name || m.unit || "coordinator"}`}
+                          title="Remove"
+                          className="touch-target p-2 rounded-lg text-fg-muted hover:text-danger hover:bg-danger-subtle transition-colors"
+                        >
+                          <FaTrash className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -396,8 +471,12 @@ export default function GadCoordinatorsContent() {
         onClose={() => setOpen(false)}
         busy={saving}
         size="lg"
-        title="GAD Coordinators"
-        description={`Roster for AY ${academicYear}, as listed on the memo`}
+        title={editIndex === null ? "GAD Coordinators" : "Edit coordinator"}
+        description={
+          editIndex === null
+            ? `Roster for AY ${academicYear}, as listed on the memo`
+            : `AY ${academicYear}, as listed on the memo`
+        }
         footer={
           <>
             <Button variant="secondary" onClick={() => setOpen(false)} disabled={saving}>
@@ -415,6 +494,7 @@ export default function GadCoordinatorsContent() {
           ))}
         </datalist>
         <div className="space-y-3">
+          {editIndex === null && (
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-fg-3">
               Coordinators{" "}
@@ -429,6 +509,7 @@ export default function GadCoordinatorsContent() {
               Add coordinator
             </button>
           </div>
+          )}
 
           {rows.length === 0 && (
             <p className="text-sm text-fg-muted border border-dashed border-line rounded-xl px-4 py-6 text-center">
@@ -447,6 +528,7 @@ export default function GadCoordinatorsContent() {
                     {r.name.trim() || r.unit.trim() || "New coordinator"}
                   </span>
                 </div>
+                {editIndex === null && (
                 <div className="flex items-center gap-0.5 shrink-0">
                   <button type="button" onClick={() => moveRow(i, -1)} disabled={i === 0} aria-label="Move up" title="Move up" className="touch-target p-2 rounded-lg text-fg-muted hover:text-fg-3 hover:bg-muted transition-colors disabled:opacity-30 disabled:pointer-events-none">
                     <FaArrowUp className="h-3 w-3" />
@@ -458,6 +540,7 @@ export default function GadCoordinatorsContent() {
                     <FaTrash className="h-3 w-3" />
                   </button>
                 </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4">
@@ -531,7 +614,7 @@ export default function GadCoordinatorsContent() {
             </div>
           ))}
 
-          {rows.length > 0 && (
+          {editIndex === null && rows.length > 0 && (
             <button
               type="button"
               onClick={() => setRows((prev) => [...prev, blankRow()])}
@@ -549,6 +632,7 @@ export default function GadCoordinatorsContent() {
           )}
         </div>
       </Modal>
+      {confirmDialog}
       <ActionToast toast={toast} onClose={hideToast} />
     </div>
   );
