@@ -29,6 +29,8 @@ import OverviewTab from "./OverviewTab";
 import ProjectSummary from "./ProjectSummary";
 import MilestonesTab from "./MilestonesTab";
 import EventsTab from "./EventsTab";
+import BudgetTab from "./BudgetTab";
+import AccomplishmentTab from "./AccomplishmentTab";
 
 const HEADERS = [
   { label: "#", className: "text-center w-14" },
@@ -70,7 +72,7 @@ function ProgressBar({ project }) {
 }
 
 /* The Create Event form with this project chosen; saving or cancelling comes
-   back to this project's Events / Actuals tab. */
+   back to this project's Events & Attendance tab. */
 const createEventHref = (projectId, pathname) => {
   const back = `${pathname}?focus=${projectId}&tab=events`;
   return `/create?project=${projectId}&return=${encodeURIComponent(back)}`;
@@ -80,24 +82,26 @@ const createEventHref = (projectId, pathname) => {
 function ProjectPanel({ project, access, list, viewer, actions }) {
   const tabs = [
     { key: "overview", label: "Overview" },
-    {
-      key: "milestones",
-      label: "Milestones & Accomplishments",
-      shortLabel: "Milestones",
-      count: getMilestones(project).length,
-    },
+    { key: "milestones", label: "Milestones", count: getMilestones(project).length },
     {
       key: "events",
-      label: "Events / Actuals",
+      label: "Events & Attendance",
       shortLabel: "Events",
       count: getActiveEvents(project).length,
     },
+    /* Only for viewers whose budget scope covers this project. */
+    ...(access.canSeeBudget ? [{ key: "budget", label: "Budget" }] : []),
+    { key: "accomplishment", label: "Accomplishment", shortLabel: "Report" },
   ];
+  /* A tab this viewer does not have (e.g. ?tab=budget without budget access)
+     falls back to Overview rather than showing an empty panel. */
+  const activeTab = tabs.some((t) => t.key === list.detailTab)
+    ? list.detailTab
+    : "overview";
   /* Unique per project row, so tab and panel ids never collide. */
   const idPrefix = `gad-${project._id}`;
   const pathname = usePathname();
   const onSaved = (changes) => actions.patchProject(project._id, changes);
-  const onEditActuals = () => actions.editActuals(project);
 
   return (
     <div className="p-4 sm:p-5 animate-fade-in space-y-4">
@@ -110,7 +114,7 @@ function ProjectPanel({ project, access, list, viewer, actions }) {
 
       <DetailTabs
         tabs={tabs}
-        active={list.detailTab}
+        active={activeTab}
         onChange={list.setDetailTab}
         idPrefix={idPrefix}
         variant="quiet"
@@ -118,13 +122,13 @@ function ProjectPanel({ project, access, list, viewer, actions }) {
 
       <div
         role="tabpanel"
-        id={tabPanelId(idPrefix, list.detailTab)}
-        aria-labelledby={tabButtonId(idPrefix, list.detailTab)}
+        id={tabPanelId(idPrefix, activeTab)}
+        aria-labelledby={tabButtonId(idPrefix, activeTab)}
       >
-        {list.detailTab === "overview" && (
+        {activeTab === "overview" && (
           <OverviewTab project={project} canManage={access.canManage} onSaved={onSaved} />
         )}
-        {list.detailTab === "milestones" && (
+        {activeTab === "milestones" && (
           <MilestonesTab
             project={project}
             canManage={access.canManage}
@@ -135,20 +139,31 @@ function ProjectPanel({ project, access, list, viewer, actions }) {
                 ...(Array.isArray(activities) ? { gantt_activities: activities } : {}),
               })
             }
-            onEditActuals={onEditActuals}
           />
         )}
-        {list.detailTab === "events" && (
+        {activeTab === "events" && (
           <EventsTab
             project={project}
-            canManage={access.canManage}
-            canSeeBudget={access.canSeeBudget}
-            onEditActuals={onEditActuals}
             createEventHref={
               access.canCreateEvent
                 ? createEventHref(project._id, pathname)
                 : null
             }
+          />
+        )}
+        {activeTab === "budget" && (
+          <BudgetTab
+            project={project}
+            canManage={access.canManage}
+            onEditExpenditure={() => actions.editActuals(project, "expenditure")}
+          />
+        )}
+        {activeTab === "accomplishment" && (
+          <AccomplishmentTab
+            project={project}
+            canManage={access.canManage}
+            canSeeBudget={access.canSeeBudget}
+            onEditAccomplishment={() => actions.editActuals(project, "accomplishment")}
           />
         )}
       </div>

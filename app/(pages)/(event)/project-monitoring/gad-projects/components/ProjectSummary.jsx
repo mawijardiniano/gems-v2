@@ -97,7 +97,7 @@ export default function ProjectSummary({ project, canSeeBudget, onOpenTab, onClo
           <Chip
             icon={FaWallet}
             tone={budget.over ? "danger" : "neutral"}
-            onClick={() => onOpenTab("events")}
+            onClick={() => onOpenTab("budget")}
             title={`${formatPeso(budget.spent)} of ${formatPeso(budget.planned)}`}
           >
             Budget {budget.percent}%

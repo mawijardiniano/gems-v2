@@ -93,6 +93,7 @@ export default function ParticipantBreakdown({ project }) {
             <button
               key={item.key}
               type="button"
+              aria-pressed={tab === item.key}
               onClick={(e) => {
                 e.stopPropagation();
                 setTab(item.key);

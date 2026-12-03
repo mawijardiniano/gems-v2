@@ -161,7 +161,7 @@ export function projectHealth(project, { canSeeBudget = false } = {}) {
   if (budget && budget.spent > 0 && !budget.hasEvidence) {
     warnings.push({
       key: "expenditureNoEvidence",
-      tab: "events",
+      tab: "budget",
       message: "Expenditure has no evidence",
     });
   }
