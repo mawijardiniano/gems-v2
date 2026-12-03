@@ -17,6 +17,7 @@ import {
   FaFileAlt,
   FaFlag,
   FaLink,
+  FaWallet,
 } from "react-icons/fa";
 
 /* Fallback icons per tab key so callers don't have to pass icons. */
@@ -26,6 +27,7 @@ const TAB_ICONS = {
   approval: FaCheckCircle,
   milestones: FaFlag,
   events: FaCalendarAlt,
+  budget: FaWallet,
   accomplishment: FaChartBar,
   linkedEvents: FaLink,
 };

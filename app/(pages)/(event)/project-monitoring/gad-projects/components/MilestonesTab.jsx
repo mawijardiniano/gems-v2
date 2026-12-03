@@ -1,23 +1,16 @@
 "use client";
 
 import React from "react";
-import { FaCheckCircle } from "react-icons/fa";
-import {
-  generateAccomplishmentSummary,
-  resolveAccomplishmentLines,
-  usesAccomplishmentOverride,
-} from "@/data/lib/accomplishmentSummary";
 import GanttReadOnly from "../../components/GanttReadOnly";
 import MilestonesModal from "../../components/MilestonesModal";
-import { formatDate, getEventStart, getSortedEvents } from "../../lib/projectView";
+import { formatDate } from "../../lib/projectView";
 import {
   MILESTONE_STATUS_META,
-  eventStatusMeta,
   getMilestoneProgress,
   getMilestoneProofs,
   getMilestones,
 } from "../lib/gadProjects";
-import { EditButton, FieldLabel, FileChip, StatusPill } from "./DetailFields";
+import { FileChip, StatusPill } from "./DetailFields";
 
 /* Read-only milestone table for viewers who cannot edit the project. */
 function MilestoneTable({ project }) {
@@ -78,7 +71,7 @@ function MilestoneTable({ project }) {
                         ))}
                       </ul>
                     ) : m.status === "completed" ? (
-                      <span className="text-xs font-medium text-secondary-600">
+                      <span className="text-xs font-medium text-danger">
                         Missing proof
                       </span>
                     ) : (
@@ -104,104 +97,21 @@ function MilestoneTable({ project }) {
   );
 }
 
-/* Linked events as a timeline, then the actual accomplishment text. */
-function Accomplishments({ project }) {
-  const events = getSortedEvents(project);
-  /* Saved custom text wins; otherwise the accomplishment is derived live
-     from the linked events so it never goes stale. */
-  const isOverride = usesAccomplishmentOverride(project);
-  const generated =
-    project.generated_accomplishment || generateAccomplishmentSummary(project);
-  const accomplishments = isOverride
-    ? resolveAccomplishmentLines(project)
-    : [generated].filter(Boolean);
-
-  if (events.length === 0 && accomplishments.length === 0) {
-    return (
-      <p className="text-xs text-fg-muted italic">
-        No linked events or accomplishment entries yet.
-      </p>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      {events.length > 0 && (
-        <ol>
-          {events.map((ev, i) => {
-            const meta = eventStatusMeta(ev);
-            const start = getEventStart(ev);
-            return (
-              <li key={ev?._id || i} className="relative flex gap-3 pb-4 last:pb-0">
-                {i < events.length - 1 && (
-                  <span className="absolute left-[7px] top-4 h-full w-px bg-emphasis" />
-                )}
-                <span
-                  className={`h-4 w-4 rounded-full mt-0.5 shrink-0 ring-4 ring-white ${meta.dot}`}
-                />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-fg break-words">
-                    {ev?.title || "Untitled event"}
-                  </p>
-                  <p className="text-xs text-fg-muted">
-                    {start ? formatDate(start) : "No date set"}
-                    {ev?.venue ? ` • ${ev.venue}` : ""}
-                  </p>
-                  <span className="mt-1 inline-block">
-                    <StatusPill meta={meta} className="text-xs" />
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      {accomplishments.length > 0 && (
-        <div>
-          <p className="text-2xs font-semibold uppercase tracking-wider text-fg-muted mb-1.5 flex flex-wrap items-center gap-2">
-            Actual Accomplishment
-            <span
-              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium normal-case tracking-normal ${
-                isOverride
-                  ? "border-secondary-200 bg-secondary-50 text-secondary-700"
-                  : "border-success-border bg-success-subtle text-success"
-              }`}
-            >
-              {isOverride ? "Custom (manual)" : "Auto from linked events"}
-            </span>
-          </p>
-          <ul className="space-y-1">
-            {accomplishments.map((a, i) => (
-              <li key={i} className="text-xs text-fg-3 flex gap-2">
-                <FaCheckCircle className="h-3 w-3 text-emerald-500 mt-0.5 shrink-0" />
-                <span>{a}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* "Milestones & Accomplishments" tab. Managers edit milestones and the
-   Gantt chart inline; everyone else sees the chart and a milestone table. */
+/* "Milestones" tab: the Gantt chart and milestones with their proofs.
+   Managers edit both inline; everyone else sees the chart and a table. The
+   events timeline and the accomplishment text moved to their own tabs. */
 export default function MilestonesTab({
   project,
   canManage,
   userId,
   onMilestonesSaved,
-  onEditActuals,
 }) {
   const milestoneCount = getMilestones(project).length;
   return (
     <section className="rounded-xl bg-white border border-line-subtle p-4 animate-fade-in">
-      <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-fg-muted">
-        Milestones &amp; Accomplishments
-      </p>
+      <h4 className="mb-3 text-sm font-semibold text-fg">Milestones</h4>
 
-      <div className="mb-4 space-y-2">
-        <FieldLabel>Milestones</FieldLabel>
+      <div className="space-y-2">
         {canManage ? (
           <MilestonesModal
             inline
@@ -219,15 +129,6 @@ export default function MilestonesTab({
           </>
         )}
       </div>
-
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
-        <p className="text-2xs font-semibold uppercase tracking-wider text-fg-muted">
-          Actual Accomplishments
-        </p>
-        {canManage && <EditButton onClick={onEditActuals}>Update Actuals</EditButton>}
-      </div>
-
-      <Accomplishments project={project} />
     </section>
   );
 }

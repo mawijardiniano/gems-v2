@@ -10,7 +10,7 @@ import {
   yearsOf,
 } from "../lib/gadProjects";
 
-const DETAIL_TABS = ["overview", "milestones", "events"];
+const DETAIL_TABS = ["overview", "milestones", "events", "budget", "accomplishment"];
 /* Tabs that were folded into Overview; old links still land somewhere. */
 const LEGACY_TABS = { details: "overview", approval: "overview" };
 

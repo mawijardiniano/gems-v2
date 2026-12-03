@@ -56,9 +56,21 @@ export default function ActualsEncoderModal({
   /* Field holding the planned budget + its display label. */
   budgetField = "gad_budget",
   budgetLabel = "GAD Budget (Planned)",
+  /* "all" (default) edits spending, evidence and the accomplishment text in
+     one window. "expenditure" or "accomplishment" shows and saves only that
+     part; the API updates just the fields it is sent. */
+  mode = "all",
   onClose,
   onSaved,
 }) {
+  const showMoney = mode !== "accomplishment";
+  const showText = mode !== "expenditure";
+  const title =
+    mode === "expenditure"
+      ? "Update Expenditure"
+      : mode === "accomplishment"
+        ? "Edit Accomplishment"
+        : "Update Actuals";
   const fileLifecycle = useFileUploads();
   const evidenceUploading = fileLifecycle.isUploading;
 
@@ -160,19 +172,21 @@ export default function ActualsEncoderModal({
 
   const saveActuals = async () => {
     if (!project) return;
-    if (evidenceUploading) {
-      setError("Please wait for the evidence upload to finish.");
-      return;
-    }
-    if (!Number.isFinite(Number(expenditures || 0)) || spent < 0) {
-      setError("Actual expenditures must be zero or a positive amount.");
-      return;
-    }
-    if (spent > 0 && evidence.length === 0) {
-      setError(
-        "Actual expenditures require at least one evidence file (receipt, voucher, or financial report).",
-      );
-      return;
+    if (showMoney) {
+      if (evidenceUploading) {
+        setError("Please wait for the evidence upload to finish.");
+        return;
+      }
+      if (!Number.isFinite(Number(expenditures || 0)) || spent < 0) {
+        setError("Actual expenditures must be zero or a positive amount.");
+        return;
+      }
+      if (spent > 0 && evidence.length === 0) {
+        setError(
+          "Actual expenditures require at least one evidence file (receipt, voucher, or financial report).",
+        );
+        return;
+      }
     }
     setSaving(true);
     setError("");
@@ -184,15 +198,20 @@ export default function ActualsEncoderModal({
           userId,
           /* Only custom text is stored; auto mode clears the snapshot so the value
              keeps deriving live from the project's linked events. */
-          actual_accomplishment: isOverride
-            ? actual
-                .split("\n")
-                .map((l) => l.trim())
-                .filter(Boolean)
-            : [],
-          actual_accomplishment_override: isOverride,
-          actual_expenditures: spent,
-          expenditure_evidence: evidence,
+          ...(showText
+            ? {
+                actual_accomplishment: isOverride
+                  ? actual
+                      .split("\n")
+                      .map((l) => l.trim())
+                      .filter(Boolean)
+                  : [],
+                actual_accomplishment_override: isOverride,
+              }
+            : {}),
+          ...(showMoney
+            ? { actual_expenditures: spent, expenditure_evidence: evidence }
+            : {}),
         }),
       });
 
@@ -228,7 +247,7 @@ export default function ActualsEncoderModal({
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-line-subtle px-6 py-4 flex items-center justify-between rounded-t-2xl z-10">
           <h3 id="actuals-modal-title" className="text-base font-bold text-fg">
-            Update Actuals
+            {title}
           </h3>
           <button
             type="button"
@@ -248,6 +267,8 @@ export default function ActualsEncoderModal({
             </div>
           )}
 
+          {showMoney && (
+          <>
           {/* Budget Utilization — planned vs actual, expenditure and evidence */}
           <p className="text-2xs font-semibold uppercase tracking-wider text-fg-muted">
             Budget Utilization
@@ -401,7 +422,11 @@ export default function ActualsEncoderModal({
             )}
           </div>
 
+          </>
+          )}
+
           {/* Actual Accomplishment — auto-generated from linked events unless overridden */}
+          {showText && (
           <div className="rounded-xl border border-line-subtle bg-subtle/50 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-medium text-fg-4">
@@ -453,6 +478,7 @@ export default function ActualsEncoderModal({
               </p>
             )}
           </div>
+          )}
         </div>
 
         <div className="sticky bottom-0 bg-white border-t border-line-subtle px-6 py-4 flex items-center justify-end gap-3 rounded-b-2xl">
@@ -470,7 +496,13 @@ export default function ActualsEncoderModal({
             className="rounded-lg"
           >
             {saving && <FaSpinner className="animate-spin" size={12} />}
-            {saving ? "Saving…" : "Save Actuals"}
+            {saving
+              ? "Saving…"
+              : mode === "expenditure"
+                ? "Save Expenditure"
+                : mode === "accomplishment"
+                  ? "Save Accomplishment"
+                  : "Save Actuals"}
           </Button>
         </div>
       </div>

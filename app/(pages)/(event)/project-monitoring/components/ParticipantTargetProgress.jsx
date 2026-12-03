@@ -23,23 +23,34 @@ export default function ParticipantTargetProgress({
         <p className="text-xs text-fg-muted italic">{emptyMessage}</p>
       ) : (
         <>
-          <div className="flex items-center justify-between text-sm">
+          {/* Reaching more participants than planned is a GAD win, so it
+              reads as success — never in the danger colour. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
             <span className="font-semibold text-fg">
-              {progress.actual}
+              {progress.actual}{" "}
+              <span className="font-normal text-fg-muted">
+                of {progress.target} target
+              </span>
             </span>
-            <span className="text-fg-muted">of {progress.target} target</span>
-            <span
-              className={`font-bold ${
-                progress.isOver ? "text-danger" : "text-success"
-              }`}
-            >
-              {progress.percent}%
+            <span className="inline-flex items-center gap-2">
+              {progress.isOver && (
+                <span className="rounded-full border border-success-border bg-success-subtle px-2 py-0.5 text-xs font-medium text-success">
+                  Exceeded target
+                </span>
+              )}
+              <span
+                className={`font-bold ${
+                  progress.actual >= progress.target ? "text-success" : "text-fg-3"
+                }`}
+              >
+                {progress.percent}%
+              </span>
             </span>
           </div>
           <div className="mt-2 h-2 rounded-full bg-muted overflow-hidden">
             <div
               className={`h-full rounded-full ${
-                progress.isOver ? "bg-red-500" : "bg-emerald-500"
+                progress.actual >= progress.target ? "bg-success" : "bg-secondary-500"
               }`}
               style={{ width: `${progress.cappedPercent}%` }}
             />

@@ -29,8 +29,9 @@ export default function GADProjectsMonitoringContent() {
     useGadProjects();
   const list = useGadProjectList(projects, loading);
   const report = useProgressReport(list.filters.yearFilter);
-  /* The project whose actuals (expenditures, evidence) are being encoded. */
-  const [actualsProject, setActualsProject] = useState(null);
+  /* The project whose actuals are being encoded, and which part: the Budget
+     tab edits "expenditure", the Accomplishment tab "accomplishment". */
+  const [actuals, setActuals] = useState(null);
 
   /* Budget figures are scoped by role: the focal person sees every office,
      a coordinator only the college they are assigned to, everyone else none. */
@@ -43,7 +44,10 @@ export default function GADProjectsMonitoringContent() {
     [budgetView, list.filteredProjects, viewer.assignedCollege],
   );
 
-  const actions = { patchProject, editActuals: setActualsProject };
+  const actions = {
+    patchProject,
+    editActuals: (project, mode = "all") => setActuals({ project, mode }),
+  };
 
   return (
     <div className="space-y-5 mx-auto py-10">
@@ -66,11 +70,12 @@ export default function GADProjectsMonitoringContent() {
       {error && <ErrorBanner>{error}</ErrorBanner>}
       {report.reportError && <ErrorBanner>{report.reportError}</ErrorBanner>}
 
-      {actualsProject && (
+      {actuals && (
         <ActualsEncoderModal
-          project={actualsProject}
+          project={actuals.project}
+          mode={actuals.mode}
           userId={viewer.userId}
-          onClose={() => setActualsProject(null)}
+          onClose={() => setActuals(null)}
           onSaved={() => loadProjects()}
         />
       )}
