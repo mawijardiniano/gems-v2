@@ -822,7 +822,7 @@ export default function Settings() {
   ].filter(Boolean);
 
   return (
-    <div className="py-6 px-0 md:px-2 max-w-6xl mx-auto">
+    <div className="py-6 px-0 md:px-2 max-w-7xl mx-auto">
       {/* Page Header */}
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-fg">Settings</h1>
