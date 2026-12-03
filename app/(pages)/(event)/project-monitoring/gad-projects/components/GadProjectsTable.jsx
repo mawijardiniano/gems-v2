@@ -73,10 +73,11 @@ function ProgressBar({ project }) {
 
 /* The Create Event form with this project chosen; saving or cancelling comes
    back to this project's Events & Attendance tab. */
-const createEventHref = (projectId, pathname) => {
-  const back = `${pathname}?focus=${projectId}&tab=events`;
-  return `/create?project=${projectId}&return=${encodeURIComponent(back)}`;
-};
+const eventsTabPath = (projectId, pathname) =>
+  `${pathname}?focus=${projectId}&tab=events`;
+
+const createEventHref = (projectId, pathname) =>
+  `/create?project=${projectId}&return=${encodeURIComponent(eventsTabPath(projectId, pathname))}`;
 
 /* The opened project: its summary, tabs and the active tab's content. */
 function ProjectPanel({ project, access, list, viewer, actions }) {
@@ -144,6 +145,7 @@ function ProjectPanel({ project, access, list, viewer, actions }) {
         {activeTab === "events" && (
           <EventsTab
             project={project}
+            returnPath={eventsTabPath(project._id, pathname)}
             createEventHref={
               access.canCreateEvent
                 ? createEventHref(project._id, pathname)

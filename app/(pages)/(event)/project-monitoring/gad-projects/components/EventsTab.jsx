@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { FaCalendarAlt, FaClipboardCheck, FaPlus } from "react-icons/fa";
+import { FaCalendarAlt, FaClipboardCheck, FaEye, FaPlus } from "react-icons/fa";
 import { participantCount } from "@/data/lib/eventParticipants";
 import ParticipantBreakdown from "../../components/ParticipantBreakdown";
 import { formatDate, getEventStart, getSortedEvents } from "../../lib/projectView";
@@ -23,7 +23,15 @@ const CreateEventLink = ({ href }) => (
 /* Linked events with their status, office and attendance, plus an Attendance
    button per event (QR form or blank sheet). The attendance per row is the
    only per-event count; the old "Participants per Event" table repeated it. */
-function LinkedEvents({ project, createEventHref }) {
+const rowAction =
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-medium text-fg-3 hover:bg-subtle transition-colors";
+
+/* The event's own page; its Back button returns to this tab when a return
+   path is given. */
+const eventHref = (id, returnPath) =>
+  `/events-list/${id}${returnPath ? `?return=${encodeURIComponent(returnPath)}` : ""}`;
+
+function LinkedEvents({ project, createEventHref, returnPath }) {
   const events = getSortedEvents(project);
   const [attendanceEvent, setAttendanceEvent] = useState(null);
   const head = "text-left py-2 px-2 font-semibold";
@@ -93,15 +101,27 @@ function LinkedEvents({ project, createEventHref }) {
                         <span className="text-fg-muted italic">Not yet reported</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setAttendanceEvent(ev)}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-medium text-fg-3 hover:bg-subtle transition-colors"
-                      >
-                        <FaClipboardCheck className="h-3 w-3" aria-hidden="true" />
-                        Attendance
-                      </button>
+                    <td className="py-2.5 px-2">
+                      <div className="flex justify-end gap-1.5">
+                        {ev?._id && (
+                          <Link
+                            href={eventHref(ev._id, returnPath)}
+                            aria-label={`View ${ev?.title || "event"}`}
+                            className={rowAction}
+                          >
+                            <FaEye className="h-3 w-3" aria-hidden="true" />
+                            View
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setAttendanceEvent(ev)}
+                          className={rowAction}
+                        >
+                          <FaClipboardCheck className="h-3 w-3" aria-hidden="true" />
+                          Attendance
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -122,10 +142,14 @@ function LinkedEvents({ project, createEventHref }) {
 
 /* "Events & Attendance" tab: the events, then who came — by sex or sector —
    with the one Target vs Actual bar. Budget moved to its own tab. */
-export default function EventsTab({ project, createEventHref = null }) {
+export default function EventsTab({ project, createEventHref = null, returnPath = "" }) {
   return (
     <div className="space-y-4 animate-fade-in">
-      <LinkedEvents project={project} createEventHref={createEventHref} />
+      <LinkedEvents
+        project={project}
+        createEventHref={createEventHref}
+        returnPath={returnPath}
+      />
       <ParticipantBreakdown project={project} />
     </div>
   );
