@@ -244,7 +244,7 @@ export default function EventsTab({
   createEventHref = null,
 }) {
   return (
-    <div className="space-y-4 animate-fade-in" role="tabpanel">
+    <div className="space-y-4 animate-fade-in">
       <LinkedEvents project={project} createEventHref={createEventHref} />
 
       {canSeeBudget && (

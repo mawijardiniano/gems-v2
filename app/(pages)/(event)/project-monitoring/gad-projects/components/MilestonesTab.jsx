@@ -11,9 +11,10 @@ import GanttReadOnly from "../../components/GanttReadOnly";
 import MilestonesModal from "../../components/MilestonesModal";
 import { formatDate, getEventStart, getSortedEvents } from "../../lib/projectView";
 import {
-  EVENT_STATUS_META,
   MILESTONE_STATUS_META,
+  eventStatusMeta,
   getMilestoneProgress,
+  getMilestoneProofs,
   getMilestones,
 } from "../lib/gadProjects";
 import { EditButton, FieldLabel, FileChip, StatusPill } from "./DetailFields";
@@ -54,9 +55,7 @@ function MilestoneTable({ project }) {
             {milestones.map((m, i) => {
               const meta =
                 MILESTONE_STATUS_META[m.status] || MILESTONE_STATUS_META.pending;
-              const proofs = (Array.isArray(m.proofs) ? m.proofs : []).filter(
-                (file) => file && (file.url || file.key),
-              );
+              const proofs = getMilestoneProofs(m);
               return (
                 <tr key={m._id || i} className="border-t border-line-subtle">
                   <td className="px-2 py-2 text-xs text-fg-3">{m.title}</td>
@@ -130,7 +129,7 @@ function Accomplishments({ project }) {
       {events.length > 0 && (
         <ol>
           {events.map((ev, i) => {
-            const meta = EVENT_STATUS_META[ev?.status] || EVENT_STATUS_META.active;
+            const meta = eventStatusMeta(ev);
             const start = getEventStart(ev);
             return (
               <li key={ev?._id || i} className="relative flex gap-3 pb-4 last:pb-0">
@@ -196,10 +195,7 @@ export default function MilestonesTab({
 }) {
   const milestoneCount = getMilestones(project).length;
   return (
-    <section
-      className="rounded-xl bg-white border border-line-subtle p-4 animate-fade-in"
-      role="tabpanel"
-    >
+    <section className="rounded-xl bg-white border border-line-subtle p-4 animate-fade-in">
       <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-fg-muted">
         Milestones &amp; Accomplishments
       </p>
