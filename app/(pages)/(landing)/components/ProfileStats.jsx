@@ -35,6 +35,8 @@ import {
   computeEmployeeStats,
   filterEmployeeRecords,
 } from "../../(event)/gender-statistics/components/employeeStats";
+import { describeBreakdown, describeSexSplit } from "../../(event)/gender-statistics/components/chartSummaries";
+import { ChartSummary } from "../../(event)/gender-statistics/components/GenderStatsShared";
 
 const semesterOrder = { "1st": 1, "2nd": 2, Summer: 3 };
 
@@ -196,6 +198,15 @@ export default function ProfileStats() {
   const [selectedSemester, setSelectedSemester] = useState("");
 
   const [viewMode, setViewMode] = useState({ office: "chart", college: "chart", year: "chart" });
+
+  /* On a phone the office and college bar charts hold dozens of bars whose
+     labels pile on top of each other, so those two open as tables there.
+     The Chart button still switches back. */
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 639px)").matches) {
+      setViewMode((prev) => ({ ...prev, office: "table", college: "table" }));
+    }
+  }, []);
 
   /* Sample term options: newest school year first, like the live filters API.
      Employees only carry a 1st-semester term per year, so every sample year
@@ -753,10 +764,10 @@ export default function ProfileStats() {
                         className="h-3 w-3 rounded-full"
                         style={{ background: entry.color }}
                       />
-                      <span className="text-sm text-fg-4 w-20">
+                      <span className="text-sm text-fg-4 w-16 sm:w-20">
                         {entry.name}
                       </span>
-                      <div className="w-32 h-2 rounded-full bg-muted">
+                      <div className="w-24 sm:w-32 h-2 rounded-full bg-muted">
                         <div
                           className="h-full rounded-full transition-all duration-500"
                           style={{
@@ -776,13 +787,19 @@ export default function ProfileStats() {
                 })}
               </div>
             </div>
+            <ChartSummary
+              text={describeSexSplit(
+                { Female: totalFemale, Male: totalMale, total: totalPopulation },
+                "people",
+              )}
+            />
           </div>
         </div>
 
         <div className="mb-12 animate-slide-up">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <HiOutlineOfficeBuilding className="h-5 w-5 text-cyan-600" />
+              <HiOutlineOfficeBuilding className="h-5 w-5 shrink-0 text-cyan-600" />
               <h3 className="text-lg font-semibold text-fg">
                 Employees — Per Office / Department
               </h3>
@@ -895,13 +912,19 @@ export default function ProfileStats() {
                 </BarChart>
               </ResponsiveContainer>
             )}
+            <ChartSummary
+              text={describeBreakdown(officeData, "office", {
+                what: "employees",
+                groups: "offices",
+              })}
+            />
           </div>
         </div>
 
         <div className="mb-12 animate-slide-up">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <HiOutlineAcademicCap className="h-5 w-5 text-secondary-600" />
+              <HiOutlineAcademicCap className="h-5 w-5 shrink-0 text-secondary-600" />
               <h3 className="text-lg font-semibold text-fg">
                 Students — Per College
               </h3>
@@ -1014,13 +1037,19 @@ export default function ProfileStats() {
                 </BarChart>
               </ResponsiveContainer>
             )}
+            <ChartSummary
+              text={describeBreakdown(collegeData, "college", {
+                what: "students",
+                groups: "colleges",
+              })}
+            />
           </div>
         </div>
 
         <div className="mb-12 animate-slide-up">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <HiOutlineUserGroup className="h-5 w-5 text-secondary-600" />
+              <HiOutlineUserGroup className="h-5 w-5 shrink-0 text-secondary-600" />
               <h3 className="text-lg font-semibold text-fg">
                 Students — By Year Level
               </h3>
@@ -1128,6 +1157,12 @@ export default function ProfileStats() {
                 </BarChart>
               </ResponsiveContainer>
             )}
+            <ChartSummary
+              text={describeBreakdown(yearLineData, "year", {
+                what: "students",
+                groups: "year levels",
+              })}
+            />
           </div>
         </div>
       </div>
