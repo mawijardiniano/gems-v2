@@ -10,7 +10,9 @@ import {
   yearsOf,
 } from "../lib/gadProjects";
 
-const DETAIL_TABS = ["details", "approval", "milestones", "events"];
+const DETAIL_TABS = ["overview", "milestones", "events"];
+/* Tabs that were folded into Overview; old links still land somewhere. */
+const LEGACY_TABS = { details: "overview", approval: "overview" };
 
 /* Filters, pagination, the opened project and the ?focus= deep link from
    Reports. */
@@ -21,7 +23,7 @@ export function useGadProjectList(projects, loading) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [expandedId, setExpandedId] = useState(null);
   /* Which tab of the opened project shows — reset whenever one opens. */
-  const [detailTab, setDetailTab] = useState("details");
+  const [detailTab, setDetailTab] = useState("overview");
   const [currentPage, setCurrentPage] = useState(1);
 
   const years = useMemo(() => yearsOf(projects), [projects]);
@@ -88,7 +90,8 @@ export function useGadProjectList(projects, loading) {
   /* ?tab= opens that tab of the focused project, so the Create Event page can
      send the user back to Events / Actuals. Unknown values fall back. */
   const tabParam = searchParams?.get("tab");
-  const focusTab = DETAIL_TABS.includes(tabParam) ? tabParam : "details";
+  const wantedTab = LEGACY_TABS[tabParam] || tabParam;
+  const focusTab = DETAIL_TABS.includes(wantedTab) ? wantedTab : "overview";
   const focusAppliedRef = useRef(null);
   useEffect(() => {
     if (loading || !focusParam) return undefined;
@@ -129,7 +132,7 @@ export function useGadProjectList(projects, loading) {
   };
 
   const toggleExpand = (id) => {
-    setDetailTab("details");
+    setDetailTab("overview");
     setExpandedId((prev) => (prev === id ? null : id));
   };
 

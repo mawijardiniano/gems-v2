@@ -2,18 +2,12 @@
 
 import React from "react";
 import { usePathname } from "next/navigation";
-import {
-  FaChevronLeft,
-  FaChevronRight,
-  FaEye,
-  FaFileAlt,
-  FaTimes,
-} from "react-icons/fa";
+import { FaChevronLeft, FaChevronRight, FaEye } from "react-icons/fa";
 import { formatPeso } from "@/data/lib/money";
 import { canManageProject } from "@/data/lib/projectAccess";
 import { BUDGET_VIEW, canViewProjectBudget } from "@/data/lib/budgetVisibility";
 import { EVENT_CREATOR_ROLES } from "@/data/lib/eventAccess";
-import DetailTabs from "../../components/DetailTabs";
+import DetailTabs, { tabButtonId, tabPanelId } from "../../components/DetailTabs";
 import {
   ayLabel,
   formatDate,
@@ -31,8 +25,8 @@ import {
   pageWindow,
 } from "../lib/gadProjects";
 import { StatusPill } from "./DetailFields";
-import DetailsTab from "./DetailsTab";
-import ApprovalTab from "./ApprovalTab";
+import OverviewTab from "./OverviewTab";
+import ProjectSummary from "./ProjectSummary";
 import MilestonesTab from "./MilestonesTab";
 import EventsTab from "./EventsTab";
 
@@ -82,82 +76,82 @@ const createEventHref = (projectId, pathname) => {
   return `/create?project=${projectId}&return=${encodeURIComponent(back)}`;
 };
 
-/* The opened project: its tabs and their content. */
+/* The opened project: its summary, tabs and the active tab's content. */
 function ProjectPanel({ project, access, list, viewer, actions }) {
-  const statusMeta = PROJECT_STATUS_META[getProjectStatus(project)];
   const tabs = [
-    { key: "details", label: "Project Details" },
-    { key: "approval", label: "Approval" },
+    { key: "overview", label: "Overview" },
     {
       key: "milestones",
       label: "Milestones & Accomplishments",
+      shortLabel: "Milestones",
       count: getMilestones(project).length,
     },
     {
       key: "events",
       label: "Events / Actuals",
+      shortLabel: "Events",
       count: getActiveEvents(project).length,
     },
   ];
+  /* Unique per project row, so tab and panel ids never collide. */
+  const idPrefix = `gad-${project._id}`;
   const pathname = usePathname();
   const onSaved = (changes) => actions.patchProject(project._id, changes);
   const onEditActuals = () => actions.editActuals(project);
 
   return (
     <div className="p-4 sm:p-5 animate-fade-in space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-bold text-fg flex items-center gap-2">
-          <FaFileAlt className="text-rose-500" />
-          Project Details
-          <span className="ml-2">
-            <StatusPill meta={statusMeta} />
-          </span>
-        </h3>
-        <button
-          type="button"
-          onClick={list.closeProject}
-          className="inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg-3 transition"
-        >
-          <FaTimes className="h-3 w-3" />
-          Close
-        </button>
+      <ProjectSummary
+        project={project}
+        canSeeBudget={access.canSeeBudget}
+        onOpenTab={list.setDetailTab}
+        onClose={list.closeProject}
+      />
+
+      <DetailTabs
+        tabs={tabs}
+        active={list.detailTab}
+        onChange={list.setDetailTab}
+        idPrefix={idPrefix}
+        variant="quiet"
+      />
+
+      <div
+        role="tabpanel"
+        id={tabPanelId(idPrefix, list.detailTab)}
+        aria-labelledby={tabButtonId(idPrefix, list.detailTab)}
+      >
+        {list.detailTab === "overview" && (
+          <OverviewTab project={project} canManage={access.canManage} onSaved={onSaved} />
+        )}
+        {list.detailTab === "milestones" && (
+          <MilestonesTab
+            project={project}
+            canManage={access.canManage}
+            userId={viewer.userId}
+            onMilestonesSaved={(milestones, activities) =>
+              onSaved({
+                milestones,
+                ...(Array.isArray(activities) ? { gantt_activities: activities } : {}),
+              })
+            }
+            onEditActuals={onEditActuals}
+          />
+        )}
+        {list.detailTab === "events" && (
+          <EventsTab
+            project={project}
+            canManage={access.canManage}
+            canSeeBudget={access.canSeeBudget}
+            onEditActuals={onEditActuals}
+            createEventHref={
+              access.canCreateEvent
+                ? createEventHref(project._id, pathname)
+                : null
+            }
+          />
+        )}
       </div>
-
-      <DetailTabs tabs={tabs} active={list.detailTab} onChange={list.setDetailTab} />
-
-      {list.detailTab === "details" && (
-        <DetailsTab project={project} canManage={access.canManage} onSaved={onSaved} />
-      )}
-      {list.detailTab === "approval" && (
-        <ApprovalTab project={project} canManage={access.canManage} onSaved={onSaved} />
-      )}
-      {list.detailTab === "milestones" && (
-        <MilestonesTab
-          project={project}
-          canManage={access.canManage}
-          userId={viewer.userId}
-          onMilestonesSaved={(milestones, activities) =>
-            onSaved({
-              milestones,
-              ...(Array.isArray(activities) ? { gantt_activities: activities } : {}),
-            })
-          }
-          onEditActuals={onEditActuals}
-        />
-      )}
-      {list.detailTab === "events" && (
-        <EventsTab
-          project={project}
-          canManage={access.canManage}
-          canSeeBudget={access.canSeeBudget}
-          onEditActuals={onEditActuals}
-          createEventHref={
-            access.canCreateEvent
-              ? createEventHref(project._id, pathname)
-              : null
-          }
-        />
-      )}
     </div>
   );
 }
