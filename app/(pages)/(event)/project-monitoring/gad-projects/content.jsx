@@ -58,7 +58,7 @@ export default function GADProjectsMonitoringContent() {
             GAD Projects/Activities Monitoring
           </h1>
           <p className="text-sm text-fg-muted mt-0.5">
-            Monitor GAD projects and activities across academic years — update
+            Monitor GAD projects and activities across fiscal years — update
             actuals as activities are conducted
           </p>
         </div>
@@ -106,7 +106,7 @@ export default function GADProjectsMonitoringContent() {
           <p className="text-xs text-fg-muted mt-1">
             {projects.length === 0
               ? "No GPB is marked For implementation yet. Mark one on its page to monitor its projects here."
-              : "Try adjusting the academic year, college/office, status, or search filters."}
+              : "Try adjusting the fiscal year, college/office, status, or search filters."}
           </p>
         </div>
       ) : (

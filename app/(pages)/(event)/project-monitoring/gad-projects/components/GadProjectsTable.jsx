@@ -9,7 +9,7 @@ import { BUDGET_VIEW, canViewProjectBudget } from "@/data/lib/budgetVisibility";
 import { EVENT_CREATOR_ROLES } from "@/data/lib/eventAccess";
 import DetailTabs, { tabButtonId, tabPanelId } from "../../components/DetailTabs";
 import {
-  ayLabel,
+  fyLabel,
   formatDate,
   getActiveEvents,
   getArrayValue,
@@ -295,7 +295,7 @@ function Pagination({ list }) {
   const { currentPage, totalPages, filteredProjects, expandedId, filters } = list;
   const count = filteredProjects.length;
   const plural = count !== 1 ? "s" : "";
-  const yearNote = filters.yearFilter ? ` for ${ayLabel(filters.yearFilter)}` : "";
+  const yearNote = filters.yearFilter ? ` for ${fyLabel(filters.yearFilter)}` : "";
   const pageStart = count === 0 ? 0 : (currentPage - 1) * PROJECTS_PER_PAGE + 1;
   const pageEnd = Math.min(currentPage * PROJECTS_PER_PAGE, count);
   const navButton =
