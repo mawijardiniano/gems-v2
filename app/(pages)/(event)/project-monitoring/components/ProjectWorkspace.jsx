@@ -22,7 +22,7 @@ import {
 import ProjectCreateModal from "./ProjectCreateModal";
 import Button from "@/components/ui/Button";
 import {
-  ayLabel,
+  fyLabel,
   formatDate,
   getActiveEvents,
   getArrayValue,
@@ -725,7 +725,7 @@ export default function ProjectWorkspace({ config }) {
           iconClass="bg-rose-50 text-rose-600"
           label="Total Projects"
           value={stats.total}
-          sub={year ? ayLabel(year) : "All years"}
+          sub={year ? fyLabel(year) : "All years"}
         />
         <StatCard
           icon={<FaClock size={14} />}
@@ -754,12 +754,13 @@ export default function ProjectWorkspace({ config }) {
         <select
           value={year}
           onChange={(e) => setYear(e.target.value)}
+          aria-label="Fiscal year"
           className={toolbarSelect}
         >
           {years.length === 0 && <option value="">No years yet</option>}
           {years.map((option) => (
             <option key={option} value={option}>
-              {ayLabel(option)}
+              {fyLabel(option)}
             </option>
           ))}
         </select>
