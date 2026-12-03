@@ -27,6 +27,7 @@ import { useAttendanceQr } from "./hooks/useAttendanceQr";
 import { useMyProjects } from "./hooks/useMyProjects";
 import Button from "@/components/ui/Button";
 import ActionToast, { useActionToast } from "@/components/ActionToast";
+import { safeReturnPath } from "@/data/lib/returnPath";
 
 const TABS = [
   { key: "overview", label: "Overview" },
@@ -49,6 +50,11 @@ export default function EventManageContent({ backPath = "/events-list" }) {
   const params = useParams();
   const searchParams = useSearchParams();
   const eventId = params?.id;
+  /* Opened from a project's Events & Attendance tab: ?return= leads back
+     there instead of the Events list. Same-site paths only. */
+  const returnTo = safeReturnPath(searchParams?.get("return"));
+  const back = returnTo || backPath;
+  const backLabel = returnTo ? "Back to Project" : "Back to Events";
 
   const [activeTab, setActiveTab] = useState("overview");
   const [guestTypeFilter, setGuestTypeFilter] = useState("all");
@@ -81,7 +87,7 @@ export default function EventManageContent({ backPath = "/events-list" }) {
   const lifecycle = useEventLifecycle({
     eventId,
     reload: record.reload,
-    onDeleted: () => router.push(backPath),
+    onDeleted: () => router.push(back),
   });
   const guestSheet = useEventGuests(eventId, {
     active: canOrganize && GUEST_TABS.includes(currentTab),
@@ -123,8 +129,8 @@ export default function EventManageContent({ backPath = "/events-list" }) {
     return (
       <div className="page-container">
         <div className="alert-error mb-4">{error}</div>
-        <Button onClick={() => router.push(backPath)} variant="secondary">
-          <FiArrowLeft aria-hidden="true" /> Back to Events
+        <Button onClick={() => router.push(back)} variant="secondary">
+          <FiArrowLeft aria-hidden="true" /> {backLabel}
         </Button>
       </div>
     );
@@ -143,12 +149,12 @@ export default function EventManageContent({ backPath = "/events-list" }) {
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-fade-in">
       <Button
-        onClick={() => router.push(backPath)}
+        onClick={() => router.push(back)}
         variant="ghost"
         className="!px-3 !py-2 !rounded-lg"
-        aria-label="Back to events"
+        aria-label={backLabel}
       >
-        <FiArrowLeft aria-hidden="true" /> Back to Events
+        <FiArrowLeft aria-hidden="true" /> {backLabel}
       </Button>
 
       <div className="card p-6 !rounded-2xl">

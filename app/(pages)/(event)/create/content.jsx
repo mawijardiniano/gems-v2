@@ -12,6 +12,7 @@ import {
   FaArrowLeft,
 } from "react-icons/fa";
 import { defaultOrganizingUnit } from "@/data/lib/colleges";
+import { safeReturnPath } from "@/data/lib/returnPath";
 import { appDateInput, appDayRange } from "@/data/lib/appTime";
 import {
   deleteUploadedFile,
@@ -153,11 +154,8 @@ export default function CreateEventsContent() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setPresetProjectId(params.get("project") || "");
-    const back = params.get("return") || "";
     /* Same-site paths only, so the link cannot send the user elsewhere. */
-    if (back.startsWith("/") && !back.startsWith("//") && !back.startsWith("/\\")) {
-      setReturnTo(back);
-    }
+    setReturnTo(safeReturnPath(params.get("return")));
   }, []);
 
   /* Only one of the creator's own projects can be preset; anything else
