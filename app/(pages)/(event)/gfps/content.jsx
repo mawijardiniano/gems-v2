@@ -445,16 +445,16 @@ export default function GFPSManager() {
       const c = result.committee;
       if (c?.mode === "copied") {
         setNotice(
-          `Copied ${c.copied} member(s) from ${c.from || "the earlier memo"} into the new memo's committee. Edit what this memo changed.`,
+          `Copied ${c.copied} member(s) from ${c.from || "the earlier memo or special order"} into the new one's committee. Edit what it changed.`,
         );
       } else if (c?.mode === "attached") {
         setNotice(
-          `The ${c.copied} member(s) already encoded for AY ${academicYear} are now the committee under this memo.`,
+          `The ${c.copied} member(s) already encoded for AY ${academicYear} are now the committee under this memo or special order.`,
         );
       }
     } else if (result.action === "remove" && result.committee === "kept") {
       setNotice(
-        "The memo was removed. Its members were kept because it held the year's only committee.",
+        "The memo or special order was removed. Its members were kept because it held the year's only committee.",
       );
     }
     setEditEarlier(false);
@@ -894,13 +894,13 @@ export default function GFPSManager() {
       {academicYear && (
         <OrgMemosCard
           scope="gfps"
-          title="GFPS memoranda"
+          title="GFPS Memos & Special Orders"
           academicYear={academicYear}
           canEdit={canEditYear}
           onToast={showToast}
-          description={`Memorandum or special order constituting the GFPS for AY ${academicYear}. When the committee is amended, add the new memo: it starts from the current committee, and the earlier memo's committee stays on record.`}
+          description={`Memorandum or special order constituting the GFPS for AY ${academicYear}. When the committee is amended, add the new memo or special order: it starts from the current committee, and the earlier one's committee stays on record.`}
           removeMessage={(memo) =>
-            `${memo.number || "This memo"}, its attached file and the committee recorded under it will be deleted. If it holds the year's only committee, the members are kept.`
+            `${memo.number || "This memo or special order"}, its attached file and the committee recorded under it will be deleted. If it holds the year's only committee, the members are kept.`
           }
           onChanged={handleMemosChanged}
         />

@@ -173,11 +173,11 @@ export default function OrgMemosCard({
       );
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) {
-        setError(json.error || "Failed to save the memo");
+        setError(json.error || "Failed to save the memo or special order");
         return;
       }
       setOpen(false);
-      onToast?.("Memo saved.", "success");
+      onToast?.("Memo or special order saved.", "success");
       load();
       onChanged?.({ action: editingId ? "update" : "create", ...json });
     } catch {
@@ -189,10 +189,10 @@ export default function OrgMemosCard({
 
   const remove = async (memo) => {
     const ok = await confirm({
-      title: "Remove this memo?",
+      title: "Remove this memo or special order?",
       message:
         removeMessage?.(memo) ||
-        `${memo.number || "This memo"} and its attached file will be deleted.`,
+        `${memo.number || "This memo or special order"} and its attached file will be deleted.`,
       confirmLabel: "Remove",
       tone: "danger",
     });
@@ -201,10 +201,10 @@ export default function OrgMemosCard({
       const res = await fetch(`/api/org-issuances/${memo._id}`, { method: "DELETE" });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) {
-        onToast?.(json.error || "Failed to remove the memo", "error");
+        onToast?.(json.error || "Failed to remove the memo or special order", "error");
         return;
       }
-      onToast?.("Memo removed.", "success");
+      onToast?.("Memo or special order removed.", "success");
       load();
       onChanged?.({ action: "remove", ...json });
     } catch {
@@ -226,7 +226,7 @@ export default function OrgMemosCard({
             <h3 className="text-sm font-semibold text-fg">{title}</h3>
             <p className="text-xs text-fg-muted mt-0.5">
               {description ||
-                `Memorandum or special order for AY ${academicYear}. Add a new memo whenever a designation changes; the latest one is in force.`}
+                `Memorandum or special order for AY ${academicYear}. Add a new memo or special order whenever a designation changes; the latest one is in force.`}
             </p>
           </div>
         </div>
@@ -237,7 +237,7 @@ export default function OrgMemosCard({
             className="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-secondary-600 bg-secondary-50 rounded-lg hover:bg-secondary-100 transition-colors"
           >
             <FaPlus className="h-3 w-3" />
-            Add memo
+            Add memo or special order
           </button>
         )}
       </div>
@@ -247,7 +247,7 @@ export default function OrgMemosCard({
       ) : loadError ? (
         <p className="text-sm text-danger">{loadError}</p>
       ) : memos.length === 0 ? (
-        <p className="text-sm text-fg-muted">No memo recorded for AY {academicYear}.</p>
+        <p className="text-sm text-fg-muted">No memo or special order recorded for AY {academicYear}.</p>
       ) : (
         <ul className="divide-y divide-line-subtle border border-line-subtle rounded-xl">
           {memos.map((memo, i) => (
@@ -293,7 +293,7 @@ export default function OrgMemosCard({
                   <button
                     type="button"
                     onClick={() => openEditor(memo)}
-                    aria-label={`Edit ${memo.number || "memo"}`}
+                    aria-label={`Edit ${memo.number || "memo or special order"}`}
                     className="touch-target inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border border-line text-fg-4 hover:bg-subtle"
                   >
                     <FaEdit className="h-3 w-3" />
@@ -302,7 +302,7 @@ export default function OrgMemosCard({
                   <button
                     type="button"
                     onClick={() => remove(memo)}
-                    aria-label={`Remove ${memo.number || "memo"}`}
+                    aria-label={`Remove ${memo.number || "memo or special order"}`}
                     className="touch-target inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border border-line text-danger hover:bg-danger-subtle"
                   >
                     <FaTrash className="h-3 w-3" />
@@ -319,7 +319,7 @@ export default function OrgMemosCard({
         open={open}
         onClose={() => setOpen(false)}
         busy={saving}
-        title={editingId ? "Edit memo" : "Add memo"}
+        title={editingId ? "Edit memo or special order" : "Add memo or special order"}
         description={`${title} · AY ${academicYear}`}
         footer={
           <>

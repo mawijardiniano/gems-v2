@@ -1881,7 +1881,7 @@ export default function UniversityOfficialsContent() {
       {academicYear && (
         <OrgMemosCard
           scope="university-officials"
-          title="University Officials Memo"
+          title="University Officials Memos & Special Orders"
           academicYear={academicYear}
           canEdit={canEdit}
           onToast={(message, tone) =>
