@@ -14,7 +14,7 @@ import {
 
 export const PROJECT_STATUSES = ["for-review", "ongoing", "completed"];
 
-/* Number of projects listed per page for the selected academic year. */
+/* Number of projects listed per page for the selected fiscal year. */
 export const PROJECTS_PER_PAGE = 5;
 
 export const getProjectStatus = (project) =>
@@ -227,7 +227,7 @@ export function officeOptionsFor(projects) {
   return [...seen.values()];
 }
 
-/* Academic years present, newest first. */
+/* Fiscal (GPB) years present, newest first. */
 export const yearsOf = (projects) =>
   [...new Set((projects || []).map((p) => p.year).filter(Boolean))].sort(
     (a, b) => b - a,

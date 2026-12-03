@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import axios from "axios";
 import { appDateInput } from "@/data/lib/appTime";
 import {
-  ayLabel,
+  fyLabel,
   formatDate,
   getArrayValue,
   getFieldValue,
@@ -39,8 +39,8 @@ function ProjectInformation({ project }) {
     <section className={card}>
       <SectionTitle>Project Information</SectionTitle>
       <DetailRow
-        label="Academic Year"
-        value={project.year ? ayLabel(project.year) : "—"}
+        label="Fiscal Year"
+        value={project.year ? fyLabel(project.year) : "—"}
       />
       <DetailRow label="Project Type" value={getFieldValue(project.project_type)} />
       <DetailRow

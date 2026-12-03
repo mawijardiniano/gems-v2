@@ -15,7 +15,7 @@ import {
 } from "react-icons/fa";
 import { formatPeso } from "@/data/lib/money";
 import { BUDGET_VIEW } from "@/data/lib/budgetVisibility";
-import { ayLabel } from "../../lib/projectView";
+import { fyLabel } from "../../lib/projectView";
 import { PROJECT_STATUSES, PROJECT_STATUS_META } from "../lib/gadProjects";
 import { StatCard } from "./DetailFields";
 
@@ -36,7 +36,7 @@ export function GadStatCards({ totals, yearFilter, budgetView, budgetSummary }) 
         iconClass="bg-secondary-50 text-secondary-600"
         label="Total GAD Projects/Activities"
         value={totals.listed}
-        sub={yearFilter ? ayLabel(yearFilter) : "—"}
+        sub={yearFilter ? fyLabel(yearFilter) : "—"}
       />
       <StatCard
         icon={FaCheckCircle}
@@ -83,7 +83,7 @@ export function GadStatCards({ totals, yearFilter, budgetView, budgetSummary }) 
 const selectClass =
   "text-sm rounded-lg border border-line bg-white px-3 py-2 text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300";
 
-/* Academic year, office, status and search filters. */
+/* Fiscal year, office, status and search filters. */
 export function GadFilterBar({ list }) {
   const { filters, years, officeOptions } = list;
   return (
@@ -93,13 +93,13 @@ export function GadFilterBar({ list }) {
         <select
           value={filters.yearFilter}
           onChange={(e) => list.setYearFilter(e.target.value)}
-          aria-label="Academic year"
+          aria-label="Fiscal year"
           className={`w-full ${selectClass}`}
         >
           <option value="">Loading...</option>
           {years.map((y) => (
             <option key={y} value={y}>
-              {ayLabel(y)}
+              {fyLabel(y)}
             </option>
           ))}
         </select>
@@ -192,8 +192,8 @@ export function QuickReports({ yearFilter, report }) {
           <p className="text-sm font-semibold text-fg">Quick Reports</p>
           <p className="text-xs text-fg-muted truncate">
             {yearFilter
-              ? `Milestone progress for ${ayLabel(Number(yearFilter))}`
-              : "Select an academic year first"}
+              ? `Milestone progress for ${fyLabel(Number(yearFilter))}`
+              : "Select a fiscal year first"}
           </p>
         </div>
       </div>
