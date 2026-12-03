@@ -558,7 +558,7 @@ export default function EmployeeGenderStatsContent() {
               <SummaryCards totals={totals} what="Employees" />
 
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-                <SexDonut totals={totals} />
+                <SexDonut totals={totals} what="employees" />
                 <GenderIdentityDonut rows={activeData.byGenderIdentity || []} />
               </div>
 
@@ -575,6 +575,7 @@ export default function EmployeeGenderStatsContent() {
                   data={activeData.byTeaching || []}
                   nameKey="name"
                   nameHeader="Teaching Category"
+                  describe={{ what: "employees", groups: "teaching categories" }}
                 />
               </div>
 
@@ -589,6 +590,7 @@ export default function EmployeeGenderStatsContent() {
                     data={activeData.byCategory}
                     nameKey="category"
                     nameHeader="Personnel Category"
+                    describe={{ what: "employees", groups: "personnel categories" }}
                   />
                 )}
 
@@ -600,6 +602,7 @@ export default function EmployeeGenderStatsContent() {
                     data={activeData.byAcademicYear}
                     nameKey="school_year"
                     nameHeader="Academic Year"
+                    describe={{ what: "employees", groups: "academic years" }}
                   />
                 )}
 
@@ -610,6 +613,7 @@ export default function EmployeeGenderStatsContent() {
                     data={activeData.byEmploymentStatus}
                     nameKey="status"
                     nameHeader="Employment Type"
+                    describe={{ what: "employees", groups: "employment types" }}
                   />
                 )}
 
@@ -620,6 +624,7 @@ export default function EmployeeGenderStatsContent() {
                     data={activeData.byPositionLevel}
                     nameKey="level"
                     nameHeader="Position Level"
+                    describe={{ what: "employees", groups: "position levels" }}
                   />
                 )}
 
@@ -631,6 +636,7 @@ export default function EmployeeGenderStatsContent() {
                     data={activeData.byAcademicRank}
                     nameKey="rank"
                     nameHeader="Academic Rank"
+                    describe={{ what: "employees", groups: "academic ranks" }}
                   />
                 )}
 
@@ -639,6 +645,7 @@ export default function EmployeeGenderStatsContent() {
                 data={activeData.byAgeGroup || []}
                 nameKey="age_group"
                 nameHeader="Age Group"
+                describe={{ what: "employees", groups: "age groups" }}
               />
 
               {/* Civil status and religion are PII: the API returns them from the
@@ -650,12 +657,14 @@ export default function EmployeeGenderStatsContent() {
                 data={activeData.civilData || []}
                 nameKey="name"
                 nameHeader="Civil Status"
+                describe={{ what: "employees", groups: "civil statuses" }}
               />
               <SexTable
                 title="Personnel by Religion and Sex"
                 data={activeData.religionData || []}
                 nameKey="name"
                 nameHeader="Religion"
+                describe={{ what: "employees", groups: "religions" }}
               />
 
               <SexTable
@@ -663,6 +672,7 @@ export default function EmployeeGenderStatsContent() {
                 data={activeData.byAppointment || []}
                 nameKey="status"
                 nameHeader="Appointment Status"
+                describe={{ what: "employees", groups: "appointment statuses" }}
               />
 
               <SexTable
@@ -670,6 +680,7 @@ export default function EmployeeGenderStatsContent() {
                 data={activeData.byOffice || []}
                 nameKey="office"
                 nameHeader="College / Office"
+                describe={{ what: "employees", groups: "colleges / offices" }}
               />
 
               <DemographicTable
