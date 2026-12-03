@@ -16,6 +16,11 @@ import {
   Legend,
 } from "recharts";
 import { CATEGORICAL, CHART, SERIES } from "@/data/lib/chartColors";
+import {
+  SUMMARY_CAUTION,
+  describeBreakdown,
+  describeSexSplit,
+} from "./chartSummaries";
 
 export function useGenderStats(type, params) {
   const [data, setData] = useState(null);
@@ -49,6 +54,20 @@ export function useGenderStats(type, params) {
 }
 
 export const CARD_CLS = "rounded-xl border border-line-subtle bg-white p-5 shadow-sm";
+
+/* "What does this chart show?": a plain-language reading of the chart above,
+   built from the same filtered rows (chartSummaries.js). Nothing when the
+   chart is empty. */
+export function ChartSummary({ text }) {
+  if (!text) return null;
+  return (
+    <div className="mt-4 border-t border-line-subtle pt-3 space-y-1">
+      <p className="text-xs font-semibold text-fg-3">What does this chart show?</p>
+      <p className="text-sm leading-relaxed text-fg-2">{text}</p>
+      <p className="text-xs text-fg-muted">{SUMMARY_CAUTION}</p>
+    </div>
+  );
+}
 
 const tooltipStyle = {
   borderRadius: 10,
@@ -177,7 +196,7 @@ export function SummaryCards({ totals, what, deltas }) {
   );
 }
 
-export function SexDonut({ totals }) {
+export function SexDonut({ totals, what }) {
   const data = [
     { name: "Female", value: totals.Female },
     { name: "Male", value: totals.Male },
@@ -233,11 +252,12 @@ export function SexDonut({ totals }) {
           </div>
         </div>
       )}
+      {what && <ChartSummary text={describeSexSplit(totals, what)} />}
     </div>
   );
 }
 
-export function StackedSexBar({ title, data, nameKey, height }) {
+export function StackedSexBar({ title, data, nameKey, height, describe }) {
   const safeData = Array.isArray(data) ? data : [];
   return (
     <div className={CARD_CLS}>
@@ -268,6 +288,7 @@ export function StackedSexBar({ title, data, nameKey, height }) {
           </BarChart>
         </ResponsiveContainer>
       )}
+      {describe && <ChartSummary text={describeBreakdown(safeData, nameKey, describe)} />}
     </div>
   );
 }
@@ -339,7 +360,7 @@ export function GenderIdentityDonut({ rows }) {
   );
 }
 
-export function StackedSexBarVertical({ title, data, nameKey, height = 260 }) {
+export function StackedSexBarVertical({ title, data, nameKey, height = 260, describe }) {
   const safeData = Array.isArray(data) ? data : [];
   return (
     <div className={CARD_CLS}>
@@ -359,6 +380,7 @@ export function StackedSexBarVertical({ title, data, nameKey, height = 260 }) {
           </BarChart>
         </ResponsiveContainer>
       )}
+      {describe && <ChartSummary text={describeBreakdown(safeData, nameKey, describe)} />}
     </div>
   );
 }
@@ -402,7 +424,7 @@ export function DemographicTable({ rows, total }) {
   );
 }
 
-export function SexTable({ title, subtitle, data, nameKey, nameHeader = "Category" }) {
+export function SexTable({ title, subtitle, data, nameKey, nameHeader = "Category", describe }) {
   const safeData = Array.isArray(data) ? data : [];
 
   const rowTotal = (r) => r.total ?? (r.Female || 0) + (r.Male || 0);
@@ -487,6 +509,7 @@ export function SexTable({ title, subtitle, data, nameKey, nameHeader = "Categor
           </table>
         </div>
       )}
+      {describe && <ChartSummary text={describeBreakdown(safeData, nameKey, describe)} />}
     </div>
   );
 }

@@ -579,13 +579,14 @@ export default function StudentGenderStatsContent() {
               <SummaryCards totals={totals} what="Students" deltas={deltas} />
 
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-                <SexDonut totals={totals} />
+                <SexDonut totals={totals} what="students" />
                 <GenderIdentityDonut rows={activeData.byGenderIdentity || []} />
                 <div className="xl:col-span-2">
                   <StackedSexBarVertical
                     title="Students by Academic Level and Sex"
                     data={activeData.byLevel || []}
                     nameKey="level"
+                    describe={{ what: "students", groups: "academic levels" }}
                   />
                 </div>
               </div>
@@ -596,6 +597,7 @@ export default function StudentGenderStatsContent() {
                     title="Students by Student Type and Sex"
                     data={activeData.byStudentType}
                     nameKey="type"
+                    describe={{ what: "students", groups: "student types" }}
                   />
                 )}
 
@@ -605,6 +607,7 @@ export default function StudentGenderStatsContent() {
                     title="Students by Year Level and Sex"
                     data={activeData.byYearLevel}
                     nameKey="year_level"
+                    describe={{ what: "students", groups: "year levels" }}
                   />
                 )}
 
@@ -612,6 +615,7 @@ export default function StudentGenderStatsContent() {
                 title="Students by Age Group and Sex"
                 data={activeData.byAgeGroup || []}
                 nameKey="age_group"
+                describe={{ what: "students", groups: "age groups" }}
               />
 
               {/* Civil status and religion are PII: the API returns them from the
@@ -623,24 +627,28 @@ export default function StudentGenderStatsContent() {
                 data={activeData.civilData || []}
                 nameKey="name"
                 nameHeader="Civil Status"
+                describe={{ what: "students", groups: "civil statuses" }}
               />
               <SexTable
                 title="Students by Religion and Sex"
                 data={activeData.religionData || []}
                 nameKey="name"
                 nameHeader="Religion"
+                describe={{ what: "students", groups: "religions" }}
               />
 
               <StackedSexBar
                 title="Students by College / Unit and Sex"
                 data={activeData.byCollege || []}
                 nameKey="college"
+                describe={{ what: "students", groups: "colleges / units" }}
               />
 
               <StackedSexBarVertical
                 title="Enrollment by Academic Year and Sex"
                 data={activeData.byAcademicYear || []}
                 nameKey="school_year"
+                describe={{ what: "students", groups: "academic years" }}
               />
 
               <TopProgramsTable rows={activeData.byProgram || []} />
