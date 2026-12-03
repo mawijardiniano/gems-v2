@@ -390,7 +390,7 @@ export default function GadCoordinatorsContent() {
       {academicYear && (
         <OrgMemosCard
           scope="gad-coordinators"
-          title="GAD Coordinators Memo"
+          title="GAD Coordinators Memos & Special Orders"
           academicYear={academicYear}
           canEdit={canEdit}
           onToast={showToast}
