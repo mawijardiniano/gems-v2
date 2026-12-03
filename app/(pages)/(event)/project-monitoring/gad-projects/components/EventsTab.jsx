@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   FaCalendarAlt,
   FaClipboardCheck,
   FaPaperclip,
+  FaPlus,
   FaUsers,
 } from "react-icons/fa";
 import { formatPeso } from "@/data/lib/money";
@@ -133,16 +135,27 @@ function ParticipantsPerEvent({ project }) {
 
 /* Linked events with their office, the project they count toward and how many
    attended, plus an Attendance button per event (QR form or blank sheet). */
-function LinkedEvents({ project }) {
+function LinkedEvents({ project, createEventHref }) {
   const events = getSortedEvents(project);
   const [attendanceEvent, setAttendanceEvent] = useState(null);
   const head = "text-left py-2 px-2 font-semibold";
   return (
     <section className="rounded-xl bg-white border border-line-subtle p-4">
-      <p className="text-xs font-semibold uppercase tracking-wider text-fg-muted mb-3 flex items-center gap-1.5">
-        <FaCalendarAlt className="h-3 w-3" />
-        Linked Events
-      </p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wider text-fg-muted flex items-center gap-1.5">
+          <FaCalendarAlt className="h-3 w-3" />
+          Linked Events
+        </p>
+        {createEventHref && (
+          <Link
+            href={createEventHref}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-medium text-secondary-700 hover:bg-subtle transition-colors"
+          >
+            <FaPlus className="h-3 w-3" />
+            Create Event
+          </Link>
+        )}
+      </div>
       {events.length === 0 ? (
         <p className="text-xs text-fg-muted italic">No linked events yet.</p>
       ) : (
@@ -223,10 +236,16 @@ function LinkedEvents({ project }) {
 /* "Events / Actuals" tab. The budget figures and their evidence follow the
    viewer's budget scope: a coordinator sees them only on their own college's
    projects, other roles not at all. */
-export default function EventsTab({ project, canManage, canSeeBudget, onEditActuals }) {
+export default function EventsTab({
+  project,
+  canManage,
+  canSeeBudget,
+  onEditActuals,
+  createEventHref = null,
+}) {
   return (
     <div className="space-y-4 animate-fade-in" role="tabpanel">
-      <LinkedEvents project={project} />
+      <LinkedEvents project={project} createEventHref={createEventHref} />
 
       {canSeeBudget && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

@@ -144,6 +144,27 @@ export default function CreateEventsContent() {
     gad_activity: "",
   });
   const [projects, setProjects] = useState([]);
+  /* Opened from a project's Events / Actuals tab: ?project= narrows the GAD
+     activity list to that project and ?return= is where saving or cancelling
+     goes. Read from the URL once, client-side only. */
+  const [presetProjectId, setPresetProjectId] = useState("");
+  const [returnTo, setReturnTo] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setPresetProjectId(params.get("project") || "");
+    const back = params.get("return") || "";
+    /* Same-site paths only, so the link cannot send the user elsewhere. */
+    if (back.startsWith("/") && !back.startsWith("//") && !back.startsWith("/\\")) {
+      setReturnTo(back);
+    }
+  }, []);
+
+  /* Only one of the creator's own projects can be preset; anything else
+     leaves the full list. */
+  const presetProject = presetProjectId
+    ? projects.find((p) => String(p._id) === String(presetProjectId))
+    : null;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -301,7 +322,7 @@ export default function CreateEventsContent() {
       setSuccess("Event created successfully");
 
       const redirectPath =
-        userRole === "dean" ? "/dean/projects" : "/events-list";
+        returnTo || (userRole === "dean" ? "/dean/projects" : "/events-list");
       /* `loading` stays true until the redirect: clearing it here re-enabled
          the button for the 1.2s the success message shows, and a second
          click created a duplicate event with its own reference number. */
@@ -347,7 +368,8 @@ export default function CreateEventsContent() {
         <EventFormFields
           values={formData}
           setValues={setFormData}
-          projects={projects}
+          projects={presetProject ? [presetProject] : projects}
+          lockToProject={Boolean(presetProject)}
           minDate={todayLocal}
           activityPrefill={{
             unit: defaultOrganizingUnit(userRole, userCollege),
@@ -368,7 +390,8 @@ export default function CreateEventsContent() {
             type="button"
             onClick={() =>
               router.push(
-                userRole === "dean" ? "/dean/projects" : "/events-list",
+                returnTo ||
+                  (userRole === "dean" ? "/dean/projects" : "/events-list"),
               )
             }
           >
