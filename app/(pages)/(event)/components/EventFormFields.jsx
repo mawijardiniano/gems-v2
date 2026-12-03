@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FaBuilding,
   FaCalendarAlt,
@@ -112,6 +112,9 @@ export default function EventFormFields({
   variant = "sections",
   idPrefix = "event",
   onError,
+  /* Opened from a project's page: the event is project-based and `projects`
+     holds only that project. A lone GAD activity is picked automatically. */
+  lockToProject = false,
 }) {
   const [generating, setGenerating] = useState(false);
   /* The unit the GAD activity prefill added last, so switching activity swaps
@@ -130,6 +133,7 @@ export default function EventFormFields({
     : EVENT_ACTIVITY_TYPES.filter((type) => type !== "GAD");
 
   const chooseSource = (source) => {
+    if (lockToProject && source !== "project") return;
     if (source === "independent") {
       autoUnitRef.current = null;
       setValues((prev) => ({
@@ -187,6 +191,23 @@ export default function EventFormFields({
       };
     });
   };
+
+  /* The locked project's activities; with exactly one there is nothing to
+     choose, so it is filled in (title and office too) and the picker locked. */
+  const lockedActivities =
+    lockToProject && projects.length === 1
+      ? resolveProjectActivities(projects[0])
+      : [];
+  const singleActivity =
+    lockedActivities.length === 1 ? lockedActivities[0] : null;
+  const autoPickedRef = useRef(false);
+  useEffect(() => {
+    if (!singleActivity || autoPickedRef.current) return;
+    autoPickedRef.current = true;
+    if (values.gad_activity) return;
+    chooseActivity(activityOptionValue(projects[0]._id, singleActivity));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [singleActivity]);
 
   const canGenerate = canGenerateEventDescription(values);
 
@@ -248,16 +269,21 @@ export default function EventFormFields({
           >
             {EVENT_SOURCES.map((source) => {
               const active = values.event_source === source.value;
+              const locked = lockToProject && source.value !== "project";
               return (
                 <button
                   type="button"
                   key={source.value}
                   onClick={() => chooseSource(source.value)}
                   aria-pressed={active}
+                  disabled={locked}
+                  title={locked ? "Events created from a project are project-based." : undefined}
                   className={`rounded-xl border p-4 text-left transition ${
                     active
                       ? "border-secondary-500 bg-secondary-50 ring-2 ring-secondary-500/20 shadow-sm"
-                      : "border-line bg-white hover:border-line-strong hover:bg-subtle"
+                      : locked
+                        ? "border-line bg-white opacity-50 cursor-not-allowed"
+                        : "border-line bg-white hover:border-line-strong hover:bg-subtle"
                   }`}
                 >
                   <div className="flex items-center gap-2">
@@ -346,7 +372,8 @@ export default function EventFormFields({
                     : ""
                 }
                 onChange={(e) => chooseActivity(e.target.value)}
-                className={inputClass}
+                disabled={Boolean(singleActivity)}
+                className={`${inputClass} disabled:bg-subtle disabled:cursor-not-allowed`}
               >
                 <option value="">Select a GAD activity...</option>
                 {projects.map((proj) => {

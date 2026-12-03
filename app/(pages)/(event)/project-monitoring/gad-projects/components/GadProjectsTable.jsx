@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import {
   FaChevronLeft,
   FaChevronRight,
@@ -11,6 +12,7 @@ import {
 import { formatPeso } from "@/data/lib/money";
 import { canManageProject } from "@/data/lib/projectAccess";
 import { BUDGET_VIEW, canViewProjectBudget } from "@/data/lib/budgetVisibility";
+import { EVENT_CREATOR_ROLES } from "@/data/lib/eventAccess";
 import DetailTabs from "../../components/DetailTabs";
 import {
   ayLabel,
@@ -73,6 +75,13 @@ function ProgressBar({ project }) {
   );
 }
 
+/* The Create Event form with this project chosen; saving or cancelling comes
+   back to this project's Events / Actuals tab. */
+const createEventHref = (projectId, pathname) => {
+  const back = `${pathname}?focus=${projectId}&tab=events`;
+  return `/create?project=${projectId}&return=${encodeURIComponent(back)}`;
+};
+
 /* The opened project: its tabs and their content. */
 function ProjectPanel({ project, access, list, viewer, actions }) {
   const statusMeta = PROJECT_STATUS_META[getProjectStatus(project)];
@@ -90,6 +99,7 @@ function ProjectPanel({ project, access, list, viewer, actions }) {
       count: getActiveEvents(project).length,
     },
   ];
+  const pathname = usePathname();
   const onSaved = (changes) => actions.patchProject(project._id, changes);
   const onEditActuals = () => actions.editActuals(project);
 
@@ -141,6 +151,11 @@ function ProjectPanel({ project, access, list, viewer, actions }) {
           canManage={access.canManage}
           canSeeBudget={access.canSeeBudget}
           onEditActuals={onEditActuals}
+          createEventHref={
+            access.canCreateEvent
+              ? createEventHref(project._id, pathname)
+              : null
+          }
         />
       )}
     </div>
@@ -166,6 +181,11 @@ function ProjectRow({ project, displayIndex, showBudget, list, viewer, budgetVie
     canSeeBudget:
       canViewProjectBudget(budgetView, project, viewer.assignedCollege) ||
       isOwnProject(project, viewer.userId),
+    /* The events API links an event only to the creator's own project, and
+       only event-creator roles may create one. */
+    canCreateEvent:
+      isOwnProject(project, viewer.userId) &&
+      EVENT_CREATOR_ROLES.includes(viewer.role),
   };
 
   const cell = "px-3 py-4 align-top text-xs text-fg-2";

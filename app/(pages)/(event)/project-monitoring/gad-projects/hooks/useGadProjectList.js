@@ -10,6 +10,8 @@ import {
   yearsOf,
 } from "../lib/gadProjects";
 
+const DETAIL_TABS = ["details", "approval", "milestones", "events"];
+
 /* Filters, pagination, the opened project and the ?focus= deep link from
    Reports. */
 export function useGadProjectList(projects, loading) {
@@ -83,6 +85,10 @@ export function useGadProjectList(projects, loading) {
      project's Details tab and overrode the year the user had picked. */
   const searchParams = useSearchParams();
   const focusParam = searchParams?.get("focus");
+  /* ?tab= opens that tab of the focused project, so the Create Event page can
+     send the user back to Events / Actuals. Unknown values fall back. */
+  const tabParam = searchParams?.get("tab");
+  const focusTab = DETAIL_TABS.includes(tabParam) ? tabParam : "details";
   const focusAppliedRef = useRef(null);
   useEffect(() => {
     if (loading || !focusParam) return undefined;
@@ -93,7 +99,7 @@ export function useGadProjectList(projects, loading) {
     if (!focusProject) return undefined;
     focusAppliedRef.current = focusParam;
     if (focusProject.year) setYearFilter(String(focusProject.year));
-    setDetailTab("details");
+    setDetailTab(focusTab);
     setExpandedId(focusProject._id);
     const timer = setTimeout(() => {
       document
@@ -101,7 +107,7 @@ export function useGadProjectList(projects, loading) {
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 200);
     return () => clearTimeout(timer);
-  }, [loading, projects, focusParam]);
+  }, [loading, projects, focusParam, focusTab]);
 
   /* Keep the deep-linked project on the page that shows it. */
   const focusPageRef = useRef(null);
