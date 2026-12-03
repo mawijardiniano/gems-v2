@@ -506,7 +506,7 @@ export function buildStudentReportSections(kind, data, options = {}) {
   if (!years.length) {
     return [
       section.paragraph(
-        "No academic-year history is available in the current dataset. Multi-year comparison needs term records (school years), so clear any academic-year or semester filter and try again.",
+        "No academic-year history is available in the current dataset. Multi-year comparison needs term records (academic years), so clear any academic-year or semester filter and try again.",
       ),
     ];
   }

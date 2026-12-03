@@ -43,7 +43,7 @@ export function validateBudgetLink(budget, year) {
     return {
       ok: false,
       status: 400,
-      message: `Budget year (${budget.year}) does not match GPB year (${year})`,
+      message: `GAA budget FY (${budget.year}) does not match GPB FY (${year})`,
     };
   }
   return { ok: true };

@@ -54,7 +54,7 @@ export default function GpbHeader({
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-2xl sm:text-3xl font-bold text-fg">
-              GPB Year {year}
+              GPB FY {year}
             </h2>
             {gpbStatus?.scanned_copy?.url && (
               <button

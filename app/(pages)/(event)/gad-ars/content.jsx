@@ -234,7 +234,7 @@ export default function GADARContent() {
             onChange={(e) => setSelectedYear(e.target.value)}
             className="px-4 py-2 text-sm border border-line rounded-xl bg-white focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none"
           >
-            <option value="">Select Year</option>
+            <option value="">Select Fiscal Year</option>
             {gpbList.map((g) => (
               <option key={g._id} value={g.year}>
                 {g.year}

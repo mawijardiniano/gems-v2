@@ -360,7 +360,7 @@ export default function GAABudgetContent() {
           />
           <StatCard
             icon={FaCalendarAlt}
-            label="Budget Years"
+            label="Fiscal Years"
             value={String(stats.count)}
             sub={sortAsc ? "Oldest first" : "Newest first"}
             color="violet"
@@ -410,7 +410,7 @@ export default function GAABudgetContent() {
               ) : (
                 <FaSortAmountDown className="h-3.5 w-3.5" />
               )}
-              Year
+              Fiscal Year
             </button>
           </div>
         </div>
@@ -450,7 +450,7 @@ export default function GAABudgetContent() {
               <thead>
                 <tr className="border-b border-line-subtle bg-subtle/50">
                   <th className="px-6 py-4 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                    Year
+                    Fiscal Year
                   </th>
                   <th className="px-6 py-4 text-right text-xs font-semibold text-fg-muted uppercase tracking-wider">
                     Total GAA
@@ -740,7 +740,7 @@ function BudgetModal({ open, onClose, onSave, initial, error, setError }) {
             {/* Year */}
             <div>
               <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-                Budget Year
+                Fiscal Year
               </label>
               <div className="relative">
                 <FaCalendarAlt className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-muted" />

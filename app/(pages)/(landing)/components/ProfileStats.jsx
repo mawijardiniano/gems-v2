@@ -541,7 +541,7 @@ export default function ProfileStats() {
                 htmlFor="school-year-select"
                 className="block text-xs font-semibold text-fg-muted uppercase tracking-wider mb-1.5"
               >
-                School Year
+                Academic Year
               </label>
               <select
                 id="school-year-select"

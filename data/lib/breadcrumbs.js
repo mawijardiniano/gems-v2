@@ -114,8 +114,8 @@ export const BREADCRUMB_DYNAMIC_LABELS = {
   "/dean/projects/[id]": "Project Details",
   "/attend/[id]": "Attendance",
   "/events/attendance/[id]": "Attendance",
-  "/gpb/[year]": "GPB Year",
-  "/planning-director/gpb/[year]": "GPB Year",
+  "/gpb/[year]": "GPB FY",
+  "/planning-director/gpb/[year]": "GPB FY",
 };
 
 /**

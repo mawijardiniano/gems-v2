@@ -295,7 +295,7 @@ export default function Settings() {
 
   function askToSaveTerm() {
     if (!termSchoolYear || !termSemester) {
-      setTermMessage({ type: "error", text: "Select both the school year and the semester." });
+      setTermMessage({ type: "error", text: "Select both the academic year and the semester." });
       return;
     }
     setTermMessage(null);
@@ -966,7 +966,7 @@ export default function Settings() {
                     <div>
                       <h2 className="text-base font-semibold text-fg">Academic Term</h2>
                       <p className="text-xs text-fg-muted">
-                        New records and profile registrations are filed under this school year and semester
+                        New records and profile registrations are filed under this academic year and semester
                       </p>
                     </div>
                   </div>
@@ -984,7 +984,7 @@ export default function Settings() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label htmlFor="term-school-year" className="block text-sm font-medium text-fg-3 mb-1">
-                          School Year
+                          Academic Year
                         </label>
                         <select
                           id="term-school-year"
@@ -993,7 +993,7 @@ export default function Settings() {
                           disabled={!canEditTerm}
                           className="w-full rounded-lg border border-line px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white disabled:bg-subtle"
                         >
-                          <option value="">Select School Year</option>
+                          <option value="">Select Academic Year</option>
                           {TERM_SCHOOL_YEARS.map((y) => (
                             <option key={y} value={y}>
                               {y}

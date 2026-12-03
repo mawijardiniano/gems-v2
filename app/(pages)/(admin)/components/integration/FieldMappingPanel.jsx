@@ -10,7 +10,7 @@ const NOTES = {
   status:
     "Student or Employee; worked out from Student No. or Employee No. when missing",
   semester: "1 / 1st / first, 2 / 2nd / second, summer; falls back to the default",
-  school_year: "Falls back to the default school year",
+  school_year: "Falls back to the default academic year",
   isPWD: "Read only when the value is true or false (JSON feeds)",
   isIndigenousPerson: "Read only when the value is true or false (JSON feeds)",
 };
@@ -199,7 +199,7 @@ export default function FieldMappingPanel() {
           Column names are matched ignoring case, spaces and punctuation, so
           &quot;Employee No.&quot;, &quot;EMPLOYEE_NO&quot; and
           &quot;employeeNo&quot; all read as Employee No. Rows missing a
-          required field (first name, last name, status, school year,
+          required field (first name, last name, status, academic year,
           semester, or a Student No., Employee No. or email) are marked
           invalid during validation.
         </p>

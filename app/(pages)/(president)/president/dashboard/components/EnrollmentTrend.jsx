@@ -29,7 +29,7 @@ function EnrollmentTrend({ trend }) {
           5-Year Population Trend
         </h2>
         <p className="mt-0.5 text-xs text-fg-muted">
-          Students + employees per school year
+          Students + employees per academic year
           {growth !== null ? ` · ${growth >= 0 ? "+" : ""}${growth}% students since ${first.year}` : ""}
         </p>
       </div>

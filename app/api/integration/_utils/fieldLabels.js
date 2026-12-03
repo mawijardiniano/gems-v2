@@ -15,7 +15,7 @@ const FIELD_LABELS = {
   "gadData.gender_preference": "Gender preference",
   "contact.email": "Email",
   "contact.mobileNumber": "Mobile number",
-  school_year: "School year",
+  school_year: "Academic year",
   semester: "Semester",
   "affiliation.person_type": "Status",
   "affiliation.academic_information.student_id": "Student No.",

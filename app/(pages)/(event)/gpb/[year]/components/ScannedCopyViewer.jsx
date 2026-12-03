@@ -45,7 +45,7 @@ export default function ScannedCopyViewer({
                 Scanned Copy
               </h2>
               <p className="text-xs text-fg-muted truncate">
-                GPB Year {year} · Status attachment
+                GPB FY {year} · Status attachment
               </p>
             </div>
           </div>

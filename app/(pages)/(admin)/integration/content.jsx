@@ -216,7 +216,7 @@ export default function IntegrationContent() {
               onChange={(e) => setCfgSchoolYear(e.target.value)}
               className="w-full border border-line-strong rounded px-3 py-2 text-sm"
             >
-              <option value="">Default school year</option>
+              <option value="">Default academic year</option>
               {buildSchoolYearOptions(cfgSchoolYear).map((sy) => (
                 <option key={sy} value={sy}>
                   {sy}

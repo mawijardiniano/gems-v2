@@ -91,7 +91,7 @@ const CONFIG = {
   createFields: [
     {
       key: "year",
-      label: "Year",
+      label: "Fiscal Year",
       type: "number",
       required: true,
       defaultValue: new Date().getFullYear(),

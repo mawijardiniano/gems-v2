@@ -134,7 +134,7 @@ export default function DeanDashboardContent() {
           onChange={(e) => setFilterSchoolYear(e.target.value)}
         >
           <option value="">
-            All School Years
+            All Academic Years
           </option>
           {schoolYearOptions.map((y) => (
             <option key={y} value={y}>

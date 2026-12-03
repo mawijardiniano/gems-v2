@@ -34,7 +34,7 @@ const handlePrintBudgets = () => {
         <table>
           <thead>
             <tr>
-              <th>Year</th>
+              <th>FY</th>
               <th>Total GAA (₱)</th>
               <th>GAD %</th>
               <th>GAD Budget (₱)</th>

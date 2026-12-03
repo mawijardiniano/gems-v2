@@ -81,7 +81,7 @@ export async function PUT(req, { params }) {
       if (mismatched.length > 0) {
         return NextResponse.json(
           {
-            error: `Cannot change the budget year to ${nextYear}: it is linked to GPB record(s) for year(s) ${mismatched
+            error: `Cannot change the fiscal year to ${nextYear}: it is linked to GPB record(s) for FY ${mismatched
               .map((g) => g.year)
               .join(", ")}. Detach or re-attach those GPBs first.`,
           },

@@ -232,7 +232,7 @@ export function validateMappedPayload(mappedPayload) {
       field: "school_year",
       code: "required",
       message:
-        "School year is missing. Add a school year column to the file, or pick a default school year before uploading or fetching.",
+        "Academic year is missing. Add an academic year column to the file, or pick a default academic year before uploading or fetching.",
     });
   }
   if (!semester) {

@@ -100,7 +100,7 @@ export default function GADProjectsMonitoringContent() {
           </p>
           <p className="text-xs text-fg-muted mt-1">
             {projects.length === 0
-              ? "No GPB year is marked For implementation yet. Mark one on its GPB page to monitor its projects here."
+              ? "No GPB is marked For implementation yet. Mark one on its page to monitor its projects here."
               : "Try adjusting the academic year, college/office, status, or search filters."}
           </p>
         </div>

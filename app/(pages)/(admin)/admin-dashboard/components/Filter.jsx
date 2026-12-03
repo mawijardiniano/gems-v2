@@ -203,7 +203,7 @@ function Filter({
       )}
 
       <Select
-        label="All School Years"
+        label="All Academic Years"
         value={filterSchoolYear}
         onChange={setFilterSchoolYear}
         options={schoolYearOptions}
