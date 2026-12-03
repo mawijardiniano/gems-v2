@@ -34,9 +34,7 @@ export const formatDate = (d) => {
   });
 };
 
-export const ayLabel = (year) => `AY ${year}-${Number(year) + 1}`;
-
-/* A GPB year is a fiscal year (one calendar year), not a school year. */
+/* A project year is a fiscal year (one calendar year), not a school year. */
 export const fyLabel = (year) => `FY ${year}`;
 
 export const getEventStart = (ev) => {
