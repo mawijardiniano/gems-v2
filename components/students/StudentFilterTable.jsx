@@ -71,7 +71,7 @@ export default function StudentFilterTable({
         onChange={(e) => setFilterSchoolYear(e.target.value)}
       >
         <option value="" disabled>
-          School Year
+          Academic Year
         </option>
         {schoolYearOptions.map((y) => (
           <option key={y} value={y}>

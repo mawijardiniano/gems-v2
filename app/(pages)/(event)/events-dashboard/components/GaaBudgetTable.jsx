@@ -46,7 +46,7 @@ export default function GaaBudgetTable({ dashboard }) {
               <thead>
                 <tr className="border-b border-line-subtle">
                   <th className="pb-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                    Year
+                    Fiscal Year
                   </th>
                   <th className="pb-2 text-right text-xs font-semibold text-fg-muted uppercase tracking-wider">
                     Total GAA

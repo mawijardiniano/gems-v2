@@ -294,10 +294,10 @@ export async function GET(req) {
         }
         if (schoolYear || semester) {
           const termLabel = [
-            schoolYear || "All school years",
+            schoolYear || "All academic years",
             semester || "All semesters",
           ].join(" - ");
-          doc.text(`School Year/Semester: ${termLabel}`, titleX, metaY);
+          doc.text(`Academic Year/Semester: ${termLabel}`, titleX, metaY);
           metaY += 5.5;
         }
         y = Math.max(metaY + 2, 30);
@@ -460,7 +460,7 @@ export async function GET(req) {
             }
             if (schoolYear || semester) {
               contextParts.push(
-                `${schoolYear || "All school years"} - ${
+                `${schoolYear || "All academic years"} - ${
                   semester || "All semesters"
                 }`,
               );

@@ -817,7 +817,7 @@ export default function ProjectContent2({ basePath = "/gpb" }) {
        
               <div>
                 <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-                  GPB Year
+                  Fiscal Year
                 </label>
                 <div className="relative">
                   <FaCalendarAlt className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-muted" />

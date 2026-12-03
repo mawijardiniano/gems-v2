@@ -165,7 +165,7 @@ export async function PUT(req) {
         return NextResponse.json(
           {
             status: "error",
-            message: "Default school year must look like 2025-2026.",
+            message: "Default academic year must look like 2025-2026.",
           },
           { status: 400 },
         );

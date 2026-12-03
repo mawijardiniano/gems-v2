@@ -29,7 +29,7 @@ export const HEADER_FIELDS = [
   { key: "mobile_number", label: "Mobile number", names: ["mobilenumber", "mobileno", "mobile", "cellphone", "cellphonenumber", "contactnumber", "contactno", "phone", "phonenumber"] },
   { key: "isPWD", label: "PWD (true / false)", names: ["ispwd"] },
   { key: "isIndigenousPerson", label: "Indigenous person (true / false)", names: ["isindigenousperson"] },
-  { key: "school_year", label: "School year", names: ["schoolyear", "sy", "academicyear", "ay"] },
+  { key: "school_year", label: "Academic year", names: ["schoolyear", "sy", "academicyear", "ay"] },
   { key: "semester", label: "Semester", names: ["semester", "sem", "term"] },
 ];
 
@@ -136,7 +136,7 @@ export function headerReport(columns, headerMap, defaults = {}) {
   }
   if (!keys.has("school_year") && !String(defaults.school_year || "").trim()) {
     problems.push(
-      "No School year column was found and no default school year was picked.",
+      "No Academic year column was found and no default academic year was picked.",
     );
   }
   if (!keys.has("semester") && !String(defaults.semester || "").trim()) {

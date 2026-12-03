@@ -940,7 +940,7 @@ export default function StudentsUserListContent({ college }) {
           </p>
           <p className="text-xs text-black">
             {college ? `College: ${college}` : "All colleges/offices"}
-            {filterSchoolYear ? ` | School Year: ${filterSchoolYear}` : ""}
+            {filterSchoolYear ? ` | Academic Year: ${filterSchoolYear}` : ""}
             {filterSemester ? ` | Semester: ${filterSemester}` : ""}
           </p>
         </div>

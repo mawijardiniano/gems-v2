@@ -265,7 +265,7 @@ export default function EventsListContent() {
                 onChange={(e) => setSelectedYear(e.target.value)}
                 aria-label="Filter by year"
               >
-                <option value="">All GPB Years</option>
+                <option value="">All Fiscal Years</option>
                 {availableYears.map((year) => (
                   <option key={year} value={year}>
                     {year}

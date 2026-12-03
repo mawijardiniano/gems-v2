@@ -349,7 +349,7 @@ async function migrateApproved({ batch, approved, auth, req, trackProgress }) {
         record.migration_result = {
           action: "skipped",
           profile_id: profile._id,
-          message: `No school year or semester on this row — person saved but no term added (account: ${account.username}).`,
+          message: `No academic year or semester on this row — person saved but no term added (account: ${account.username}).`,
         };
         await record.save();
 
@@ -359,7 +359,7 @@ async function migrateApproved({ batch, approved, auth, req, trackProgress }) {
           level: "warn",
           action: "skip",
           message:
-            "Skipped — row has no school year/semester, so no term was saved.",
+            "Skipped — row has no academic year/semester, so no term was saved.",
           executedBy: auth.user._id,
           executedByUsername: auth.user.username,
           targetProfileId: profile._id,
