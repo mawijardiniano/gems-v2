@@ -97,6 +97,14 @@ export default function EventDetailsView({
             <p className="text-sm text-fg-3">{event.gad_activity}</p>
           </div>
         )}
+        {event.milestone && (
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wider text-fg-muted mb-2">
+              Linked Milestone
+            </p>
+            <p className="text-sm text-fg-3">{event.milestone}</p>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">

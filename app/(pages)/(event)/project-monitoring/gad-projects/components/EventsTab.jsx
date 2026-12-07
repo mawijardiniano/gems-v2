@@ -9,15 +9,19 @@ import { formatDate, getEventStart, getSortedEvents } from "../../lib/projectVie
 import { eventStatusMeta } from "../lib/gadProjects";
 import { StatusPill } from "./DetailFields";
 import EventAttendanceModal from "./EventAttendanceModal";
+import AddEventModal from "../../../components/AddEventModal";
 
-const CreateEventLink = ({ href }) => (
-  <Link
-    href={href}
+/* Opens the "Add event or activity" modal (the Create Event form, locked to
+   this project) instead of leaving for the /create page. */
+const CreateEventButton = ({ onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
     className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-medium text-secondary-700 hover:bg-subtle transition-colors"
   >
     <FaPlus className="h-3 w-3" aria-hidden="true" />
     Create Event
-  </Link>
+  </button>
 );
 
 /* Linked events with their status, office and attendance, plus an Attendance
@@ -31,9 +35,11 @@ const rowAction =
 const eventHref = (id, returnPath) =>
   `/events-list/${id}${returnPath ? `?return=${encodeURIComponent(returnPath)}` : ""}`;
 
-function LinkedEvents({ project, createEventHref, returnPath }) {
+function LinkedEvents({ project, canCreateEvent, onEventCreated, returnPath }) {
   const events = getSortedEvents(project);
   const [attendanceEvent, setAttendanceEvent] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const openAdd = () => setAdding(true);
   const head = "text-left py-2 px-2 font-semibold";
   return (
     <section className="rounded-xl bg-white border border-line-subtle p-4">
@@ -42,19 +48,19 @@ function LinkedEvents({ project, createEventHref, returnPath }) {
           <FaCalendarAlt className="h-3.5 w-3.5 text-fg-muted" aria-hidden="true" />
           Linked Events
         </h4>
-        {createEventHref && events.length > 0 && (
-          <CreateEventLink href={createEventHref} />
+        {canCreateEvent && events.length > 0 && (
+          <CreateEventButton onClick={openAdd} />
         )}
       </div>
       {events.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line px-4 py-5">
           <p className="text-sm text-fg-muted">
             No linked events yet.
-            {createEventHref
+            {canCreateEvent
               ? " Create the first one; attendance is counted from it."
               : " Events linked to this project appear here."}
           </p>
-          {createEventHref && <CreateEventLink href={createEventHref} />}
+          {canCreateEvent && <CreateEventButton onClick={openAdd} />}
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -84,6 +90,11 @@ function LinkedEvents({ project, createEventHref, returnPath }) {
                       {ev?.type_of_activity && (
                         <span className="block text-fg-muted mt-0.5">
                           {ev.type_of_activity}
+                        </span>
+                      )}
+                      {ev?.milestone && (
+                        <span className="block text-fg-muted mt-0.5 line-clamp-1">
+                          Milestone: {ev.milestone}
                         </span>
                       )}
                     </td>
@@ -136,18 +147,34 @@ function LinkedEvents({ project, createEventHref, returnPath }) {
           onClose={() => setAttendanceEvent(null)}
         />
       )}
+      {adding && (
+        <AddEventModal
+          project={project}
+          onClose={() => setAdding(false)}
+          onCreated={(event) => {
+            setAdding(false);
+            if (event) onEventCreated?.(event);
+          }}
+        />
+      )}
     </section>
   );
 }
 
 /* "Events & Attendance" tab: the events, then who came — by sex or sector —
    with the one Target vs Actual bar. Budget moved to its own tab. */
-export default function EventsTab({ project, createEventHref = null, returnPath = "" }) {
+export default function EventsTab({
+  project,
+  canCreateEvent = false,
+  onEventCreated,
+  returnPath = "",
+}) {
   return (
     <div className="space-y-4 animate-fade-in">
       <LinkedEvents
         project={project}
-        createEventHref={createEventHref}
+        canCreateEvent={canCreateEvent}
+        onEventCreated={onEventCreated}
         returnPath={returnPath}
       />
       <ParticipantBreakdown project={project} />

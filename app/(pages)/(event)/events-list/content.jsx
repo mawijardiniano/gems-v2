@@ -19,6 +19,7 @@ import {
 } from "react-icons/fa";
 import { eventPhaseStyle } from "@/data/lib/eventStatus";
 import Button from "@/components/ui/Button";
+import AddEventModal from "../components/AddEventModal";
 
 const ActivityTypeBadge = ({ type }) => {
   /* Shared with the calendar and the check-in page. */
@@ -106,6 +107,10 @@ export default function EventsListContent() {
   const [selectedYear, setSelectedYear] = useState("");
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  /* "Add event or activity" dialog; a save bumps reloadKey so the list
+     fetches again and shows the new event. */
+  const [adding, setAdding] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const activityTypes = [
     "Academic",
@@ -176,7 +181,7 @@ export default function EventsListContent() {
     loadEvents();
 
     return () => controller.abort();
-  }, [userId, activityType, selectedYear, page]);
+  }, [userId, activityType, selectedYear, page, reloadKey]);
 
   /* A filter change can leave the view on a page that no longer exists — page 4
      of a result that now has one page. Send the reader back to the top. */
@@ -239,12 +244,22 @@ export default function EventsListContent() {
 
           <Button
             variant="primary"
-            onClick={() => router.push("/create")}
+            onClick={() => setAdding(true)}
           >
             <FaPlus size={14} />
             Create Event
           </Button>
         </div>
+
+        {adding && (
+          <AddEventModal
+            onClose={() => setAdding(false)}
+            onCreated={() => {
+              setAdding(false);
+              setReloadKey((k) => k + 1);
+            }}
+          />
+        )}
 
         {/* Error */}
         {error && (

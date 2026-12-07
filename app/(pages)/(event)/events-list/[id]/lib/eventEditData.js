@@ -22,6 +22,7 @@ export const buildEditData = (evt) => {
     type_of_activity: evt.type_of_activity,
     project: evt.project?._id || evt.project || "",
     gad_activity: evt.gad_activity || "",
+    milestone: evt.milestone || "",
     title: evt.title || "",
     description: evt.description || "",
     date: formatForInput(startValue),

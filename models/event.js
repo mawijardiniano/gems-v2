@@ -133,6 +133,21 @@ const EventSchema = new Schema(
           "A GAD Activity is required for project-based (GPB) events and must be empty for independent events.",
       },
     },
+    /* The project milestone this event delivers, by title — the same way
+       gad_activity names its activity. Milestones are rebuilt (new _ids) on
+       every Gantt save, so an id link would break; a title survives. Optional,
+       and always empty for independent events. */
+    milestone: {
+      type: String,
+      default: "",
+      trim: true,
+      validate: {
+        validator: function (value) {
+          return this.project != null || !value;
+        },
+        message: "Independent events cannot be linked to a milestone.",
+      },
+    },
     created_by: {
       type: Schema.Types.ObjectId,
       ref: "UserAuth",

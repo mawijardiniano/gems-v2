@@ -71,13 +71,9 @@ function ProgressBar({ project }) {
   );
 }
 
-/* The Create Event form with this project chosen; saving or cancelling comes
-   back to this project's Events & Attendance tab. */
+/* This project's Events & Attendance tab, where an event's own page returns. */
 const eventsTabPath = (projectId, pathname) =>
   `${pathname}?focus=${projectId}&tab=events`;
-
-const createEventHref = (projectId, pathname) =>
-  `/create?project=${projectId}&return=${encodeURIComponent(eventsTabPath(projectId, pathname))}`;
 
 /* The opened project: its summary, tabs and the active tab's content. */
 function ProjectPanel({ project, access, list, viewer, actions }) {
@@ -146,10 +142,16 @@ function ProjectPanel({ project, access, list, viewer, actions }) {
           <EventsTab
             project={project}
             returnPath={eventsTabPath(project._id, pathname)}
-            createEventHref={
-              access.canCreateEvent
-                ? createEventHref(project._id, pathname)
-                : null
+            canCreateEvent={access.canCreateEvent}
+            /* The new event is listed at once, without reloading every
+               project. */
+            onEventCreated={(event) =>
+              onSaved({
+                events: [
+                  ...(Array.isArray(project.events) ? project.events : []),
+                  event,
+                ],
+              })
             }
           />
         )}
