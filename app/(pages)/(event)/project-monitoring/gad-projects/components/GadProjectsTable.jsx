@@ -11,7 +11,6 @@ import DetailTabs, { tabButtonId, tabPanelId } from "../../components/DetailTabs
 import {
   fyLabel,
   formatDate,
-  getActiveEvents,
   getArrayValue,
   getFieldValue,
 } from "../../lib/projectView";
@@ -19,7 +18,6 @@ import {
   PROJECTS_PER_PAGE,
   PROJECT_STATUS_META,
   getMilestoneProgress,
-  getMilestones,
   getProjectStatus,
   isOwnProject,
   pageWindow,
@@ -77,19 +75,16 @@ const eventsTabPath = (projectId, pathname) =>
 
 /* The opened project: its summary, tabs and the active tab's content. */
 function ProjectPanel({ project, access, list, viewer, actions }) {
+  /* Numbered in working order (1 Overview … Accomplishment last) instead of
+     item counts; the summary chips above already give the counts. */
   const tabs = [
     { key: "overview", label: "Overview" },
-    { key: "milestones", label: "Milestones", count: getMilestones(project).length },
-    {
-      key: "events",
-      label: "Events & Attendance",
-      shortLabel: "Events",
-      count: getActiveEvents(project).length,
-    },
+    { key: "milestones", label: "Milestones" },
+    { key: "events", label: "Events & Attendance", shortLabel: "Events" },
     /* Only for viewers whose budget scope covers this project. */
     ...(access.canSeeBudget ? [{ key: "budget", label: "Budget" }] : []),
     { key: "accomplishment", label: "Accomplishment", shortLabel: "Report" },
-  ];
+  ].map((tab, i) => ({ ...tab, step: i + 1 }));
   /* A tab this viewer does not have (e.g. ?tab=budget without budget access)
      falls back to Overview rather than showing an empty panel. */
   const activeTab = tabs.some((t) => t.key === list.detailTab)
