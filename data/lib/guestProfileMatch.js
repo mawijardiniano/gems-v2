@@ -1,5 +1,6 @@
 import GemsProfile from "@/models/profile";
 import UserAuth from "@/models/user";
+import EventGuest from "@/models/eventGuest";
 import { blindIndex } from "@/data/lib/identityVault";
 import { loadDecryptedPiiBatch } from "@/data/lib/profileBroker";
 import {
@@ -76,9 +77,20 @@ export async function attachProfileMatches(guests, event) {
   if (!targets.length) return list;
 
   /* Accounts already on this event's sheet: a candidate among them means the
-     typed row is most likely a duplicate, not a new attendee. */
+     typed row is most likely a duplicate, not a new attendee. A rejected row
+     is not on the sheet. */
+  /* Read from the sheet itself: the list may be filtered to one status. */
+  const linked = event?._id
+    ? await EventGuest.distinct("user_id", {
+        event_id: event._id,
+        user_id: { $ne: null },
+        validation_status: { $ne: "rejected" },
+      })
+    : list
+        .filter((g) => g.user_id && g.validation_status !== "rejected")
+        .map((g) => g.user_id);
   const onSheet = new Set([
-    ...list.map((g) => g.user_id).filter(Boolean).map(String),
+    ...linked.filter(Boolean).map(String),
     ...(event?.attended_users || [])
       .map((entry) => entry?.user_id?._id ?? entry?.user_id)
       .filter(Boolean)
@@ -102,6 +114,38 @@ export async function attachProfileMatches(guests, event) {
   );
 }
 
+
+/* An ID number with case, spaces and dashes ignored: "emp-0456", "EMP 0456"
+   and "EMP0456" are one ID. */
+export const canonicalId = (value) =>
+  String(value ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+
+const MAX_ID_LENGTH = 40;
+
+/**
+ * The ways a typed ID may be stored: as typed, upper and lower case, without
+ * separators, and with one dash at each position ("202100123" ->
+ * "2021-00123"). Exact strings, so the lookup stays on the ID index. An ID
+ * stored with two or more dashes is only found when typed with them.
+ */
+export function idSpellings(typed) {
+  const raw = String(typed ?? "").trim().slice(0, MAX_ID_LENGTH);
+  if (!raw) return [];
+  const bare = raw.replace(/[\s\-]+/g, "");
+  const forms = new Set([raw, bare]);
+  for (let i = 1; i < bare.length; i += 1) {
+    forms.add(`${bare.slice(0, i)}-${bare.slice(i)}`);
+  }
+  const out = new Set();
+  for (const f of forms) {
+    out.add(f);
+    out.add(f.toUpperCase());
+    out.add(f.toLowerCase());
+  }
+  return [...out];
+}
 
 /* The ID field a participant type is matched on. */
 const idPath = (type) =>
@@ -179,13 +223,24 @@ async function toCandidates(profiles, guest, onSheet) {
 async function matchById(guest, onSheet) {
   const id = String(guest.id_number || "").trim();
   if (!id) return { id_status: null, candidate: null };
-  const profiles = await GemsProfile.find({
-    [idPath(guest.participant_type)]: id,
+  const path = idPath(guest.participant_type);
+  /* Exact values only, so the ID index is used; the spellings are then
+     narrowed to the ones that are really the same ID. */
+  const found = await GemsProfile.find({
+    [path]: { $in: idSpellings(id) },
     "affiliation.person_type": guest.participant_type,
   })
     .select("vaultRef affiliation")
-    .limit(2)
+    .limit(5)
     .lean();
+  const want = canonicalId(id);
+  const profiles = found.filter((p) => {
+    const stored =
+      guest.participant_type === STUDENT
+        ? p.affiliation?.academic_information?.student_id
+        : p.affiliation?.employment_information?.employee_id;
+    return canonicalId(stored) === want;
+  });
   /* Two records with one ID is a data problem; no single owner to point at. */
   if (profiles.length !== 1) return { id_status: "not_found", candidate: null };
 
@@ -199,27 +254,85 @@ async function matchById(guest, onSheet) {
   };
 }
 
-/* Records carrying the typed name (encrypted name index), same sex only. */
-async function matchByName(guest, onSheet) {
-  const nameWords = words(guest.full_name);
-  /* One word ("Juan") is too weak to point at anybody. */
-  if (nameWords.length < 2) return [];
-  const digests = nameWords.map((word) => blindIndex(word));
-  /* No vault key on this server: name matching is unavailable. */
-  if (digests.some((d) => !d)) return null;
+/* Name suffixes people add on the form but profiles rarely carry. */
+const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv", "v"]);
 
-  const profiles = await GemsProfile.find({
-    profileSearchIndex: { $all: digests },
-    "affiliation.person_type": guest.participant_type,
-  })
-    .select("vaultRef affiliation")
-    .limit(MAX_CANDIDATES * 2)
-    .lean();
-  const candidates = await toCandidates(profiles, guest, onSheet);
-  return candidates
-    .filter((c) => c.user_id)
-    .filter((c) => !(guest.sex && c.sex && c.sex !== guest.sex))
-    .slice(0, MAX_CANDIDATES);
+/**
+ * The typed name as the words worth searching for: lower case, commas and
+ * periods gone ("Dela Cruz, Juan"), initials ("D.") and suffixes ("Jr.")
+ * dropped. Letters such as "ñ", hyphens and apostrophes stay, because the
+ * profile index (identityVault.buildSearchIndex) keeps them.
+ */
+export function nameSearchWords(fullName) {
+  return String(fullName ?? "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}'\-\s]+/gu, " ")
+    .split(/\s+/)
+    .map((w) => w.replace(/^['-]+|['-]+$/g, ""))
+    .filter((w) => w.length > 1 && !SUFFIXES.has(w));
+}
+
+/* "delacruz" -> ["del acruz", "dela cruz", "delac ruz"]: the profile index
+   holds a two-word last name whole ("dela cruz"), so a run-together typed
+   word can still be found. Parts are at least 3 letters. */
+const splitsOf = (word) => {
+  const out = [];
+  for (let i = 3; i <= word.length - 3; i += 1) {
+    out.push(`${word.slice(0, i)} ${word.slice(i)}`);
+  }
+  return out;
+};
+
+/**
+ * The name searches to try, in order; the first that finds anybody wins.
+ *   1. every typed word
+ *   2. the first and last word only (a middle name the profile lacks)
+ *   3. a run-together first or last word split in two ("Delacruz")
+ * Searches after the first are `loose`: they never make a match strong.
+ */
+export function nameSearchPlans(fullName) {
+  const ws = nameSearchWords(fullName);
+  /* One word ("Juan") is too weak to point at anybody. */
+  if (ws.length < 2) return [];
+  const first = ws[0];
+  const last = ws[ws.length - 1];
+  const plans = [{ all: ws, any: [], loose: false }];
+  if (ws.length > 2) plans.push({ all: [first, last], any: [], loose: true });
+  if (last.length >= 6) plans.push({ all: [first], any: splitsOf(last), loose: true });
+  if (first.length >= 6) plans.push({ all: [last], any: splitsOf(first), loose: true });
+  return plans;
+}
+
+/* Records carrying the typed name (encrypted name index), same sex only.
+   Returns { candidates, loose }, or null when this server has no vault key. */
+async function matchByName(guest, onSheet) {
+  const plans = nameSearchPlans(guest.full_name);
+  if (!plans.length) return { candidates: [], loose: false };
+
+  for (const plan of plans) {
+    const all = plan.all.map((w) => blindIndex(w));
+    const any = plan.any.map((w) => blindIndex(w));
+    /* No vault key on this server: name matching is unavailable. */
+    if ([...all, ...any].some((d) => !d)) return null;
+
+    const index = { $all: all };
+    if (any.length) index.$in = any;
+    const profiles = await GemsProfile.find({
+      profileSearchIndex: index,
+      "affiliation.person_type": guest.participant_type,
+    })
+      .select("vaultRef affiliation")
+      .limit(MAX_CANDIDATES * 2)
+      .lean();
+    if (!profiles.length) continue;
+
+    const candidates = (await toCandidates(profiles, guest, onSheet))
+      .filter((c) => c.user_id)
+      .filter((c) => !(guest.sex && c.sex && c.sex !== guest.sex))
+      .slice(0, MAX_CANDIDATES);
+    if (candidates.length) return { candidates, loose: plan.loose };
+  }
+  return { candidates: [], loose: false };
 }
 
 const strip = ({ first, last, ...rest }) => rest;
@@ -238,7 +351,8 @@ async function matchOne(guest, onSheet) {
   /* No vault key and no usable ID: matching is unavailable. */
   if (byName === null && !byId.candidate) return null;
 
-  const nameList = (byName || []).filter(
+  const loose = Boolean(byName?.loose);
+  const nameList = (byName?.candidates || []).filter(
     (c) => !byId.candidate || c.user_id !== byId.candidate.user_id,
   );
   nameList.sort((a, b) => Number(b.office_agrees) - Number(a.office_agrees));
@@ -253,7 +367,15 @@ async function matchOne(guest, onSheet) {
   if (byId.id_status === "agrees") level = "strong";
   else if (byId.id_status === "mismatch") level = "conflict";
   else if (!candidates.length) level = "none";
+  /* A loose name search (part of the name only) never counts as strong. */
+  else if (loose) level = "weak";
   else level = nameList.filter((c) => c.office_agrees).length === 1 ? "strong" : "weak";
 
-  return { level, id_status: byId.id_status, candidates };
+  return {
+    level,
+    id_status: byId.id_status,
+    /* True when the names were found with part of the typed name only. */
+    name_loose: loose && nameList.length > 0,
+    candidates,
+  };
 }

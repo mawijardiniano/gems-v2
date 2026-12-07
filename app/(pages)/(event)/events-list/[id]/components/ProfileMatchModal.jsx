@@ -15,11 +15,11 @@ const Field = ({ label, value, agrees }) => (
     <dt className="text-2xs font-semibold uppercase tracking-wider text-fg-muted">
       {label}
     </dt>
+    {/* Wrapped, not cut off: these are the values being compared. */}
     <dd
-      className={`truncate text-sm ${
+      className={`break-words text-sm ${
         agrees === false ? "text-secondary-700" : "text-fg-2"
       }`}
-      title={value || ""}
     >
       {value || "—"}
     </dd>
@@ -92,6 +92,13 @@ export default function ProfileMatchModal({ guest, onClose, onLink }) {
             <p className="mt-2 text-xs text-secondary-700">
               No GEMS record has this ID number.
               {candidates.length > 0 && " The records below are matched by name only."}
+            </p>
+          )}
+          {match?.name_loose && (
+            <p className="mt-2 text-xs text-secondary-700">
+              Found with part of the typed name only (first and last name, or
+              the name spelled with different spacing). Check the person
+              before linking.
             </p>
           )}
         </section>
