@@ -41,6 +41,7 @@ export const tabPanelId = (idPrefix, key) => `${idPrefix}-panel-${key}`;
    - idPrefix: wires each tab to its panel (id / aria-controls) and gives the
      row roving focus — Arrow keys move, Home/End jump.
    - tab.shortLabel: shown instead of the label below the `sm` breakpoint.
+   - tab.step: a step number shown in a circle in place of the icon.
    - variant "quiet": the active pill without its coloured drop shadow. */
 export default function DetailTabs({
   tabs = [],
@@ -101,7 +102,16 @@ export default function DetailTabs({
                 : "border-line bg-white text-fg-4 shadow-sm hover:border-secondary-300 hover:bg-secondary-50/60 hover:text-secondary-700"
             }`}
           >
-            {Icon && (
+            {typeof tab.step === "number" ? (
+              <span
+                className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold leading-none ${
+                  isActive ? "bg-white/25 text-white" : "bg-muted text-fg-4"
+                }`}
+                aria-hidden="true"
+              >
+                {tab.step}
+              </span>
+            ) : Icon && (
               <Icon
                 className={`h-3.5 w-3.5 shrink-0 ${
                   isActive ? "text-white" : "text-fg-muted"
