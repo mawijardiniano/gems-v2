@@ -79,6 +79,7 @@ const ACTION_COLORS = {
   OFFICIAL_ASSIGN_LEGACY: "text-orange-600 bg-orange-50",
   PROJECT_CREATE: "text-teal-600 bg-teal-50",
   PROJECT_UPDATE: "text-warning bg-warning-subtle",
+  PROJECT_PLAN_EDIT: "text-warning bg-warning-subtle",
   PROJECT_DELETE: "text-danger bg-red-100",
   PROJECT_BULK_DELETE: "text-danger bg-red-100",
   PROJECT_COMMENT: "text-fg-4 bg-subtle",
@@ -613,6 +614,7 @@ export default function ActivityLogsContent() {
               <option value="OFFICIAL_DELETE">OFFICIAL_DELETE</option>
               <option value="PROJECT_CREATE">PROJECT_CREATE</option>
               <option value="PROJECT_UPDATE">PROJECT_UPDATE</option>
+              <option value="PROJECT_PLAN_EDIT">PROJECT_PLAN_EDIT</option>
               <option value="PROJECT_DELETE">PROJECT_DELETE</option>
               <option value="PROJECT_COMMENT">PROJECT_COMMENT</option>
               <option value="PROJECT_COMMENT_DELETE">PROJECT_COMMENT_DELETE</option>

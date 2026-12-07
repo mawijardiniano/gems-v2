@@ -249,7 +249,7 @@ export function useEditProject({ year, projects, onSaved }) {
         return;
       }
       setEditRow(null);
-      onSaved?.();
+      onSaved?.(data.data);
     } catch (err) {
       console.error(err);
       setEditError("Network error");

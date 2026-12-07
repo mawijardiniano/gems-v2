@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import GADActivityCell from "./GADActivityCell";
 import { formatAmount } from "@/data/lib/money";
 import { toOfficeArray } from "@/data/lib/colleges";
 import Button from "@/components/ui/Button";
-import { canManageProject } from "@/data/lib/projectAccess";
+import { canManageProject, isGpbManagerRole } from "@/data/lib/projectAccess";
+import ChangeHistoryModal from "../../../project-monitoring/gad-projects/components/ChangeHistoryModal";
 import {
   alignActivityDescriptions,
   getCreatorName,
@@ -44,6 +45,9 @@ export default function GpbProjectsTable({
   const topScrollRef = useRef(null);
   const tableScrollRef = useRef(null);
   const TABLE_WIDTH = sidebarOpen ? 1400 : 1000;
+  /* The project whose Change History is open. The table already shows the
+     budget columns, so the history shows budget changes too. */
+  const [historyProject, setHistoryProject] = useState(null);
 
   const handleTopScroll = () => {
     tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
@@ -52,16 +56,33 @@ export default function GpbProjectsTable({
     topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
   };
 
-  /* Approved and disapproved GPBs are locked (the API refuses changes too);
-     otherwise the API's rule applies: the creator, a GAD Focal Person or an
-     Admin. Reviewers (Planning Director, SUC President) only comment. */
+  /* Once PCW has approved or disapproved the GPB, only a GAD Focal Person may
+     still edit a project's plan (each change is logged with its old and new
+     value), and nobody deletes. Before that the API's rule applies: the
+     creator, a GAD Focal Person or an Admin. Reviewers (Planning Director,
+     SUC President) only comment. */
   const locked =
     gpbStatus?.status === "approved" || gpbStatus?.status === "disapproved";
-  const canChange = (project) =>
+  const canEdit = (project) =>
+    locked
+      ? isGpbManagerRole(role)
+      : canManageProject({ _id: userId, role }, project);
+  const canDelete = (project) =>
     !locked && canManageProject({ _id: userId, role }, project);
 
   return (
     <div className="overflow-x-auto">
+      <ChangeHistoryModal
+        open={!!historyProject}
+        onClose={() => setHistoryProject(null)}
+        projectId={historyProject?._id}
+        projectTitle={
+          (Array.isArray(historyProject?.gad_activity)
+            ? historyProject.gad_activity[0]
+            : historyProject?.gad_activity) || ""
+        }
+        canSeeBudget
+      />
       <div>
         {budgetSummary !== null && !budgetSummary.hasBudget && (
           <div className="whitespace-pre-line rounded-xl bg-secondary-50 border border-secondary-200 px-4 py-3 text-secondary-700 mb-4">
@@ -510,7 +531,16 @@ export default function GpbProjectsTable({
                                               >
                                                 View
                                               </Button>
-                                              {canChange(project) && (
+                                              <button
+                                                type="button"
+                                                className="px-3 py-1 rounded border border-line text-fg-3 hover:bg-muted transition"
+                                                onClick={() =>
+                                                  setHistoryProject(project)
+                                                }
+                                              >
+                                                History
+                                              </button>
+                                              {canEdit(project) && (
                                                   <button
                                                     type="button"
                                                     className="px-3 py-1 bg-success-solid text-white rounded hover:bg-green-700 transition"
@@ -521,7 +551,7 @@ export default function GpbProjectsTable({
                                                     Edit
                                                   </button>
                                                 )}
-                                              {canChange(project) && (
+                                              {canDelete(project) && (
                                                   <button
                                                     type="button"
                                                     className="px-3 py-1 bg-danger-solid text-white rounded hover:bg-red-700 transition"
