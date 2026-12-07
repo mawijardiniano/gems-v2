@@ -83,6 +83,25 @@ const EventGuestSchema = new Schema(
     },
     validated_at: { type: Date, default: null },
     validation_note: { type: String, default: "", trim: true },
+    /* What was typed on the QR form, kept when the organizer links the row
+       to a GEMS record (which replaces these fields with the record's).
+       Rejecting the row or returning it to pending removes the link and
+       puts these back, so it can be matched again. Absent on other rows. */
+    typed_entry: {
+      type: new Schema(
+        {
+          full_name: String,
+          sex: String,
+          gender_identity: String,
+          age: Number,
+          department_office_org: String,
+          position_designation: String,
+          program_year_section: String,
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true },
 );

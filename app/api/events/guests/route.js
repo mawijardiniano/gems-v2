@@ -170,6 +170,13 @@ export async function PATCH(req) {
         { status: 404 },
       );
 
+    /* A rejected or reopened row that was linked from a profile match goes
+       back to what was typed, so it is matched again. */
+    const restored =
+      action === "approve"
+        ? { unlinked: 0, failed: 0 }
+        : await restoreTypedEntries(ids, event_id);
+
     cacheDelPrefix("events:list:");
     await logActivity({
       req,
@@ -188,7 +195,12 @@ export async function PATCH(req) {
       resource_type: "event",
       resource_id: event_id,
       severity: "info",
-      metadata: { guest_ids: ids, count: result.matchedCount, note },
+      metadata: {
+        guest_ids: ids,
+        count: result.matchedCount,
+        note,
+        ...(restored.unlinked ? { unlinked: restored.unlinked } : {}),
+      },
     });
 
     return NextResponse.json({
@@ -196,6 +208,13 @@ export async function PATCH(req) {
       validation_status: nextStatus,
       updated: result.matchedCount,
       modified: result.modifiedCount,
+      unlinked: restored.unlinked,
+      ...(restored.failed
+        ? {
+            warning:
+              "Some check-ins could not be unlinked because the same typed check-in is already on the sheet.",
+          }
+        : {}),
     });
   } catch (err) {
     console.error(err);
@@ -258,9 +277,15 @@ async function linkAndApprove({ req, user, body }) {
   const signedIn = (event.attended_users || []).some(
     (entry) => String(entry?.user_id) === String(user_id),
   );
+  /* A rejected row is not on the sheet. */
   const linkedRow = signedIn
     ? null
-    : await EventGuest.exists({ event_id, user_id, _id: { $ne: guest._id } });
+    : await EventGuest.exists({
+        event_id,
+        user_id,
+        _id: { $ne: guest._id },
+        validation_status: { $ne: "rejected" },
+      });
   if (signedIn || linkedRow)
     return NextResponse.json(
       {
@@ -296,6 +321,17 @@ async function linkAndApprove({ req, user, body }) {
     sex: guest.sex,
     contact: guest.contact,
   };
+  /* Kept so that rejecting the row or returning it to pending can undo the
+     link (restoreTypedEntries). */
+  const typedEntry = {
+    full_name: guest.full_name,
+    sex: guest.sex,
+    gender_identity: guest.gender_identity,
+    age: guest.age,
+    department_office_org: guest.department_office_org,
+    position_designation: guest.position_designation,
+    program_year_section: guest.program_year_section,
+  };
   const note = String(body?.note || "")
     .trim()
     .slice(0, 500);
@@ -307,6 +343,7 @@ async function linkAndApprove({ req, user, body }) {
     full_name: details.full_name || typed.full_name,
     sex: details.sex || typed.sex,
     contact: typed.contact,
+    typed_entry: typedEntry,
     validation_status: "approved",
     validated_by: user._id,
     validated_at: new Date(),
@@ -343,4 +380,42 @@ async function linkAndApprove({ req, user, body }) {
     validation_status: "approved",
     updated: 1,
   });
+}
+
+/* Undoes "Link & approve" on the given rows: the GEMS account is removed and
+   the details typed on the QR form (typed_entry) are put back. Only rows
+   linked from a profile match carry typed_entry; ID/email check-ins and
+   manual encodes are left alone. Saved one by one so dedupe_key is computed
+   again from the typed details. A row whose typed key is now taken by
+   another row (the guest checked in again after the link) stays linked. */
+async function restoreTypedEntries(ids, event_id) {
+  const rows = await EventGuest.find({
+    _id: { $in: ids },
+    event_id,
+    typed_entry: { $type: "object" },
+  });
+  let unlinked = 0;
+  let failed = 0;
+  for (const row of rows) {
+    const typed = row.typed_entry?.toObject?.() || row.typed_entry || {};
+    row.set({
+      full_name: typed.full_name || row.full_name,
+      sex: typed.sex || row.sex,
+      gender_identity: typed.gender_identity || undefined,
+      age: typed.age ?? null,
+      department_office_org: typed.department_office_org || "",
+      position_designation: typed.position_designation || "",
+      program_year_section: typed.program_year_section || "",
+      user_id: null,
+    });
+    row.typed_entry = undefined;
+    try {
+      await row.save();
+      unlinked += 1;
+    } catch (err) {
+      if (err?.code !== 11000) throw err;
+      failed += 1;
+    }
+  }
+  return { unlinked, failed };
 }
