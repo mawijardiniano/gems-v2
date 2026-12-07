@@ -13,6 +13,7 @@ import { resolveProjectActivities } from "@/data/lib/projectActivities";
  * Rules: the project must exist; it must be the caller's own project (the
  * picker only offers those) unless the caller is an Admin or the link is the
  * one the event already has; and the activity must be one of the project's.
+ * A milestone, when given, must be one of the project's milestone titles.
  *
  * @returns {Promise<string|null>} an error message, or null when the link is valid
  */
@@ -21,12 +22,13 @@ export async function checkEventProjectLink({
   gadActivity,
   user,
   existingProjectId = null,
+  milestone = "",
 }) {
   if (!projectId) return null;
   if (!mongoose.isValidObjectId(projectId)) return "Invalid project.";
 
   const project = await Project.findById(projectId)
-    .select("createdBy gad_activity")
+    .select("createdBy gad_activity milestones.title")
     .lean();
   if (!project) return "The selected project no longer exists.";
 
@@ -40,6 +42,16 @@ export async function checkEventProjectLink({
   const activity = String(gadActivity || "").trim();
   if (activity && !resolveProjectActivities(project).includes(activity)) {
     return "The selected GAD activity is not part of that project.";
+  }
+
+  const milestoneTitle = String(milestone || "").trim();
+  if (
+    milestoneTitle &&
+    !(project.milestones || []).some(
+      (m) => String(m?.title || "").trim() === milestoneTitle,
+    )
+  ) {
+    return "The selected milestone is not part of that project.";
   }
   return null;
 }

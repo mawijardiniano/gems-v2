@@ -530,8 +530,8 @@ export default function MilestonesModal({
               </div>
               <p className="mb-2 text-xs text-fg-muted">
                 Each activity is a milestone; its end date is the target date.
-                Use Edit to change the plan. Status, actual date and proof can
-                be updated anytime.
+                Click Edit on a row to change its plan, status, actual date or
+                proof.
               </p>
               <GanttEncodeTab
                 rows={rows}

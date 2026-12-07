@@ -2,6 +2,7 @@ import IdentityVault from "@/models/identityVault";
 import {
   PII_FIELDS,
   buildSearchIndex,
+  decryptFields,
   encryptFields,
   generatePublicId,
   generateVaultRef,
@@ -80,12 +81,26 @@ export async function savePii({
     { new: true, upsert: true, setDefaultsOnInsert: true },
   ).lean();
 
+  /* The name index is built from the whole stored identity plus this change,
+     not from `merged` alone. Callers pass `mergedWith` from the profile's old
+     plaintext blocks, which are empty since the vault migration, so a partial
+     edit (an email or contact change) used to rebuild the index from that
+     one field and drop every name word: the person then vanished from name
+     search, the QR name matching and the duplicate checks. */
+  const stored = existing?.fields
+    ? decryptFields(existing.fields, {
+        dateFields: PII_FIELDS.dates,
+        booleanFields: PII_FIELDS.booleans,
+      })
+    : {};
+  const indexSource = { ...stored, ...merged };
+
   return {
     vaultRef: ref,
     vaultId: doc?._id || null,
     patch: {
       vaultRef: ref,
-      profileSearchIndex: buildSearchIndex(merged),
+      profileSearchIndex: buildSearchIndex(indexSource),
     },
   };
 }

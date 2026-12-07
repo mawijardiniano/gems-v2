@@ -86,6 +86,7 @@ export function useEventEditor({ event, setEvent, userId }) {
       // Normalize project linkage: independent sends null, project sends id.
       if (!payload.project) payload.project = null;
       if (!payload.project) payload.gad_activity = "";
+      if (!payload.project) payload.milestone = "";
 
       const res = await axios.put(`/api/events/${event._id}`, payload);
       const updated = res.data?.data || event;

@@ -17,6 +17,7 @@ import {
 } from "react-icons/fi";
 import { FaUserCheck } from "react-icons/fa";
 import ManualEncodeModal from "./ManualEncodeModal";
+import ProfileMatchModal from "./ProfileMatchModal";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 
@@ -47,6 +48,47 @@ const statusOf = (g) => g?.validation_status || "approved";
    approve/reject actions are hidden for them. */
 const isGuestRecord = (g) => !String(g?._id || "").startsWith("checkin:");
 
+/* Pending typed Student/Employee check-ins carry profile_match from the API:
+   how well they match a GEMS record. Clicking opens the review dialog. */
+const MATCH_META = {
+  strong: {
+    label: "Matches GEMS record",
+    className: "bg-success-subtle text-success ring-emerald-600/20",
+  },
+  weak: {
+    label: "Possible match",
+    className: "bg-secondary-50 text-secondary-700 ring-secondary-600/20",
+  },
+  conflict: {
+    label: "ID belongs to someone else",
+    className: "bg-danger-subtle text-danger ring-danger-border",
+  },
+  none: {
+    label: "No GEMS record",
+    className: "bg-danger-subtle text-danger ring-danger-border",
+  },
+};
+
+function MatchBadge({ match, onClick }) {
+  const meta = MATCH_META[match?.level] || MATCH_META.none;
+  const count = match?.candidates?.length || 0;
+  /* An ID owned by somebody else outranks the duplicate hint. */
+  const duplicate =
+    match?.level !== "conflict" &&
+    match?.candidates?.some((c) => c.already_on_sheet);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Compare with GEMS records"
+      className={`mt-1 flex w-fit items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset hover:opacity-80 ${meta.className}`}
+    >
+      {duplicate ? "Possible duplicate" : meta.label}
+      {match?.level === "weak" && count > 1 ? ` (${count})` : ""}
+    </button>
+  );
+}
+
 export default function AttendanceTab(props) {
   const list = Array.isArray(props.guests) ? props.guests : [];
   const guestsLoading = props.guestsLoading;
@@ -59,6 +101,9 @@ export default function AttendanceTab(props) {
   const validationFilter = props.validationFilter || "all";
   const setValidationFilter = props.setValidationFilter;
   const onValidate = props.onValidate;
+  const onLinkProfile = props.onLinkProfile;
+  /* The pending row whose GEMS matches are being reviewed. */
+  const [matchGuest, setMatchGuest] = useState(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [busyId, setBusyId] = useState(null);
@@ -427,6 +472,12 @@ export default function AttendanceTab(props) {
                             QR Code
                           </span>
                         )}
+                        {st === "pending" && g.profile_match && (
+                          <MatchBadge
+                            match={g.profile_match}
+                            onClick={() => setMatchGuest(g)}
+                          />
+                        )}
                       </td>
                       <td className="text-center">{g.sex || "-"}</td>
                       <td className="text-center">{g.age ?? "-"}</td>
@@ -604,6 +655,14 @@ export default function AttendanceTab(props) {
           props.onEncoded?.();
         }}
       />
+
+      {matchGuest && onLinkProfile && (
+        <ProfileMatchModal
+          guest={matchGuest}
+          onClose={() => setMatchGuest(null)}
+          onLink={onLinkProfile}
+        />
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import {
   FaBuilding,
   FaCalendarAlt,
   FaFileAlt,
+  FaFlag,
   FaInfoCircle,
   FaMagic,
   FaMapMarkerAlt,
@@ -144,6 +145,7 @@ export default function EventFormFields({
           prev.type_of_activity === "GAD" ? "" : prev.type_of_activity,
         project: "",
         gad_activity: "",
+        milestone: "",
       }));
     } else {
       setValues((prev) => ({
@@ -160,14 +162,26 @@ export default function EventFormFields({
     setValues((prev) => ({
       ...prev,
       type_of_activity: type,
-      ...(type !== "GAD" ? { project: "", gad_activity: "" } : {}),
+      ...(type !== "GAD"
+        ? { project: "", gad_activity: "", milestone: "" }
+        : {}),
     }));
   };
 
   const chooseActivity = (optionValue) => {
     const { project, gad_activity } = splitActivityOption(optionValue);
+    /* A milestone belongs to one project: switching project drops it. */
+    const milestoneFor = (prev) =>
+      String(prev.project || "") === String(project || "")
+        ? prev.milestone || ""
+        : "";
     if (!activityPrefill || !gad_activity) {
-      setValues((prev) => ({ ...prev, project, gad_activity }));
+      setValues((prev) => ({
+        ...prev,
+        project,
+        gad_activity,
+        milestone: milestoneFor(prev),
+      }));
       return;
     }
     /* Picking an activity names the event after it and scopes the event to
@@ -185,6 +199,7 @@ export default function EventFormFields({
         ...prev,
         project,
         gad_activity,
+        milestone: milestoneFor(prev),
         title: gad_activity,
         organizing_office_unit:
           unit && !kept.includes(unit) ? [...kept, unit] : kept,
@@ -208,6 +223,23 @@ export default function EventFormFields({
     chooseActivity(activityOptionValue(projects[0]._id, singleActivity));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [singleActivity]);
+
+  /* Milestones of the chosen project, offered as an optional link. A saved
+     milestone that was since renamed or removed stays listed so it can be
+     seen and cleared. */
+  const selectedProject = values.project
+    ? projects.find((p) => String(p._id) === String(values.project))
+    : null;
+  const milestoneTitles = [
+    ...new Set(
+      (Array.isArray(selectedProject?.milestones) ? selectedProject.milestones : [])
+        .map((m) => String(m?.title || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (values.milestone && !milestoneTitles.includes(values.milestone)) {
+    milestoneTitles.push(values.milestone);
+  }
 
   const canGenerate = canGenerateEventDescription(values);
 
@@ -402,6 +434,37 @@ export default function EventFormFields({
               {activityPrefill
                 ? " Selecting one fills in the event title and your office/unit."
                 : ""}
+            </p>
+          </div>
+        )}
+
+        {isProjectBased && values.project && (
+          <div>
+            <label className={labelClass} htmlFor={id("milestone")}>
+              <FaFlag
+                className="inline h-4 w-4 mr-1.5 text-fg-muted -mt-0.5"
+                aria-hidden="true"
+              />
+              Linked Milestone
+            </label>
+            <select
+              id={id("milestone")}
+              value={values.milestone || ""}
+              onChange={(e) => set("milestone", e.target.value)}
+              disabled={milestoneTitles.length === 0}
+              className={`${inputClass} disabled:bg-subtle disabled:cursor-not-allowed`}
+            >
+              <option value="">No milestone selected</option>
+              {milestoneTitles.map((title) => (
+                <option key={title} value={title} title={title}>
+                  {truncateOptionLabel(title)}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-fg-muted mt-1.5">
+              {milestoneTitles.length === 0
+                ? "This project has no milestones yet. Add them in the project's Milestones tab."
+                : "Optional. The project milestone this event delivers."}
             </p>
           </div>
         )}

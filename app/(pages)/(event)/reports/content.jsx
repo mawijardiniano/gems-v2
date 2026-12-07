@@ -177,11 +177,6 @@ const REPORT_TYPES = [
     mode: "download",
   },
   {
-    value: "gfps-change-log",
-    label: "GFPS Change Log (Admin, GAD Focal Person)",
-    mode: "download",
-  },
-  {
     value: "gad-coordinators",
     label: "GAD Coordinators List",
     mode: "download",
@@ -589,7 +584,7 @@ export default function ReportsContent({ scopeCollege = "" }) {
         const asOf =
           reportType === type && officeAsOf ? `&as_of=${officeAsOf}` : "";
         endpoint = `/api/reports/officials-by-office?year=${encodeURIComponent(year)}${asOf}`;
-      } else if (type === "gfps-designation" || type === "gfps-change-log") {
+      } else if (type === "gfps-designation") {
         endpoint = `/api/reports/${type}?year=${encodeURIComponent(year)}`;
       } else if (
         type === "gad-coordinators" ||
@@ -634,7 +629,6 @@ export default function ReportsContent({ scopeCollege = "" }) {
         "person-history": `person-history-${year}.pdf`,
         "gfps-designation": `gfps-by-designation-${year}.pdf`,
         "gfps-years": `gfps-year-to-year-${year}.pdf`,
-        "gfps-change-log": `gfps-change-log-${year}.pdf`,
         "gad-coordinators": `gad-coordinators-${year}.pdf`,
         "gad-coordinators-sex": `gad-coordinators-by-sex-${year}.pdf`,
         "gad-coordinators-coverage": `gad-coordinators-coverage-${year}.pdf`,
@@ -658,8 +652,6 @@ export default function ReportsContent({ scopeCollege = "" }) {
           : (type === "gad-coordinators" || type === "gad-coordinators-sex") &&
               err?.response?.status === 404
             ? "No GAD Coordinators recorded for this academic year."
-          : type === "gfps-change-log" && err?.response?.status === 403
-            ? "Only Admin and GAD Focal Person can download the GFPS Change Log."
           : (type === "gfps-composition" ||
               type === "gfps-compliance" ||
               type === "gfps-designation" ||

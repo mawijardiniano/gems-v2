@@ -297,8 +297,11 @@ export async function POST(req) {
       co_organizing_office_unit,
       project,
       gad_activity,
+      milestone,
       event_poster,
     } = body;
+    const milestoneTitle =
+      typeof milestone === "string" ? milestone.trim() : "";
 
     /* Office names are stored in their canonical spelling (colleges always use
        "and"), so a client still sending the legacy "&" form cannot put it back
@@ -393,6 +396,7 @@ export async function POST(req) {
         projectId: project,
         gadActivity: gad_activity,
         user,
+        milestone: milestoneTitle,
       });
       if (linkError) {
         return NextResponse.json({ message: linkError }, { status: 400 });
@@ -407,7 +411,7 @@ export async function POST(req) {
           { status: 400 },
         );
       }
-      if (gad_activity && String(gad_activity).trim()) {
+      if ((gad_activity && String(gad_activity).trim()) || milestoneTitle) {
         return NextResponse.json(
           { message: "Independent events cannot be linked to a project." },
           { status: 400 },
@@ -432,6 +436,7 @@ export async function POST(req) {
       updated_by: user._id,
       ...(project ? { project } : {}),
       ...(project && gad_activity ? { gad_activity } : { gad_activity: "" }),
+      milestone: project ? milestoneTitle : "",
       event_poster: event_poster || {
         url: "",
         key: "",

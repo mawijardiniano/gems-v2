@@ -36,6 +36,7 @@ const EDITABLE_FIELDS = [
   "co_organizing_office_unit",
   "project",
   "gad_activity",
+  "milestone",
   "event_poster",
 ];
 
@@ -175,6 +176,10 @@ export async function PUT(req, { params }) {
     ) {
       body.gad_activity = "";
     }
+    if (body.milestone !== undefined) {
+      body.milestone =
+        typeof body.milestone === "string" ? body.milestone.trim() : "";
+    }
     // Legacy audience fields were removed — ignore them if an old client sends them.
     delete body.eligibility_criteria;
     delete body.target_number_of_participants;
@@ -208,6 +213,7 @@ export async function PUT(req, { params }) {
     }
 
     const oldProjectId = event.project ? event.project.toString() : null;
+    const oldMilestone = String(event.milestone || "").trim();
     if (
       body.project !== null &&
       body.project !== undefined &&
@@ -272,11 +278,20 @@ export async function PUT(req, { params }) {
     const nextGadActivity = String(event.gad_activity || "").trim();
     const nextType = event.type_of_activity;
     if (nextProjectId) {
+      /* The milestone is checked only when it or the project changes, so an
+         event whose milestone was later renamed can still be edited. */
+      const nextMilestone = String(event.milestone || "").trim();
+      const milestoneToCheck =
+        nextMilestone &&
+        (nextMilestone !== oldMilestone || nextProjectId !== oldProjectId)
+          ? nextMilestone
+          : "";
       const linkError = await checkEventProjectLink({
         projectId: nextProjectId,
         gadActivity: nextGadActivity,
         user,
         existingProjectId: oldProjectId,
+        milestone: milestoneToCheck,
       });
       if (linkError) {
         return NextResponse.json(
@@ -315,6 +330,7 @@ export async function PUT(req, { params }) {
         );
       }
       event.set("gad_activity", "");
+      event.set("milestone", "");
     }
 
     /* Reference numbers are normally assigned automatically from the type of

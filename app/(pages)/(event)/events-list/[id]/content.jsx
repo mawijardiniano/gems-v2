@@ -282,6 +282,7 @@ export default function EventManageContent({ backPath = "/events-list" }) {
           validationFilter={guestValidationFilter}
           setValidationFilter={setGuestValidationFilter}
           onValidate={guestSheet.validate}
+          onLinkProfile={guestSheet.linkProfile}
           handleDownloadGuestsPdf={(list) =>
             handleDownloadGuestsPdf(list, event, buildRows, (msg) =>
               showToast(msg, "error"),

@@ -675,9 +675,6 @@ export default function GFPSManager() {
             const memoParam = ref ? `&issuance=${ref}` : "";
             const memoName = viewedMemo?.number || (ref ? "this memo" : "no memo");
             const hasCommittee = Boolean(gfps?._id);
-            /* The Change Log names who made each edit; the API allows only
-               the GFPS editors, so it is not offered to anyone else. */
-            const isEditor = ["admin", "gad focal person"].includes(String(role || "").toLowerCase());
             const toast = (message) => showToast(message, "error");
             return (
               <>
@@ -747,13 +744,6 @@ export default function GFPSManager() {
                           label: "Year-to-Year (3 years)",
                           description: "Counts and % women per memo",
                           url: `/api/reports/gfps-years?year=${year}&span=3`,
-                        },
-                        isEditor && {
-                          key: "log",
-                          kind: "report",
-                          label: "Change Log",
-                          description: "Who changed what, grouped by memo",
-                          url: `/api/reports/gfps-change-log?year=${year}`,
                         },
                       ],
                     },
