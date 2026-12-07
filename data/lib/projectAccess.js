@@ -119,3 +119,56 @@ export const planFieldsTouched = (body) =>
 
 export const GPB_LOCKED_MESSAGE =
   "This GPB has been approved, so its projects and budget are locked. Disapprove the GPB first to make changes.";
+
+/* ── After PCW decides ─────────────────────────────────────────────
+   Once PCW has approved or disapproved a GPB, a GAD Focal Person may still
+   correct its projects' plan fields (every change is logged with its old and
+   new value, see PROJECT_PLAN_EDIT). Everyone else keeps the approved-GPB
+   lock above. The reference number and year identify the project in reports
+   and printouts, so they stay fixed for everyone. */
+
+/** True once PCW has approved or disapproved the plan. */
+export const isGpbDecided = (gpb) =>
+  ["approved", "disapproved"].includes(normalizeRole(gpb?.status_of_gpb?.status));
+
+/** Plan fields nobody may change once the GPB is decided. */
+export const DECIDED_GPB_FIXED_FIELDS = ["reference_number", "year"];
+
+export const DECIDED_GPB_FIXED_MESSAGE =
+  "The reference number and year cannot change once PCW has approved or disapproved the GPB.";
+
+/** Whether `role` may change plan fields of a project in `gpb`. */
+export const canEditPlanFields = (role, gpb) =>
+  !isGpbLocked(gpb) || isGpbManagerRole(role);
+
+/** Readable names of the plan fields, for the change history. */
+export const PLAN_FIELD_LABELS = {
+  project_type: "Project Type",
+  gender_issue: "Gender Issue / GAD Mandate",
+  cause_gender_issue: "Cause of Gender Issue",
+  gad_objective: "GAD Objective",
+  supporting_statistics_data: "Supporting Statistics Data",
+  relevant_agency: "Relevant Agency / MFO / PAP",
+  gad_activity: "GAD Activity",
+  gad_activity_description: "GAD Activity Description",
+  performance_indicator_target: "Performance Indicator / Target",
+  gad_budget: "GAD Budget",
+  source_budget: "Source of Budget",
+  responsible_office: "Responsible Office/Unit",
+  reference_number: "Reference No.",
+  year: "Year",
+};
+
+/** A project's plan fields as plain values (FieldValue wrappers unwrapped),
+    for comparing before and after a save. */
+export const planSnapshot = (project) =>
+  Object.fromEntries(
+    PLAN_FIELDS.map((field) => {
+      const raw = project?.[field];
+      const value =
+        raw && typeof raw === "object" && !Array.isArray(raw) && "value" in raw
+          ? raw.value
+          : raw;
+      return [field, value ?? null];
+    }),
+  );

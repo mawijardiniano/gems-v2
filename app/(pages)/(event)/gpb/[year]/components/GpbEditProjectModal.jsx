@@ -20,6 +20,9 @@ export default function GpbEditProjectModal({
   handleEditRowChange,
   handleRemoveEditActivityRow,
   saveEdit,
+  /* "approved" / "disapproved" (or any other non-empty value when the caller
+     only knows PCW has decided): shows that the change is recorded. */
+  decidedStatus = "",
 }) {
   const dialogRef = useDialog(editLoading ? null : cancelEdit);
 
@@ -63,6 +66,17 @@ export default function GpbEditProjectModal({
           {editError && (
             <div className="p-3 rounded-lg bg-danger-subtle border border-danger-border text-danger text-sm">
               {editError}
+            </div>
+          )}
+
+          {/* Shown when PCW has already approved or disapproved the GPB: the
+              plan is being changed after the decision, so say it is recorded. */}
+          {decidedStatus && (
+            <div className="p-3 rounded-lg bg-warning-subtle border border-warning-border text-warning text-sm">
+              {decidedStatus === "approved" || decidedStatus === "disapproved"
+                ? `This GPB is ${decidedStatus} by PCW.`
+                : "PCW has already approved or disapproved this GPB."}{" "}
+              Every change is recorded in the project&apos;s Change History.
             </div>
           )}
 

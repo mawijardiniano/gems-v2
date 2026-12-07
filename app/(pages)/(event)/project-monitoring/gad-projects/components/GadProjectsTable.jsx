@@ -4,7 +4,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import { FaChevronLeft, FaChevronRight, FaEye } from "react-icons/fa";
 import { formatPeso } from "@/data/lib/money";
-import { canManageProject } from "@/data/lib/projectAccess";
+import { canManageProject, isGpbManagerRole } from "@/data/lib/projectAccess";
 import { BUDGET_VIEW, canViewProjectBudget } from "@/data/lib/budgetVisibility";
 import { EVENT_CREATOR_ROLES } from "@/data/lib/eventAccess";
 import DetailTabs, { tabButtonId, tabPanelId } from "../../components/DetailTabs";
@@ -118,7 +118,13 @@ function ProjectPanel({ project, access, list, viewer, actions }) {
         aria-labelledby={tabButtonId(idPrefix, activeTab)}
       >
         {activeTab === "overview" && (
-          <OverviewTab project={project} canManage={access.canManage} onSaved={onSaved} />
+          <OverviewTab
+            project={project}
+            canManage={access.canManage}
+            canEditPlan={access.canEditPlan}
+            canSeeBudget={access.canSeeBudget}
+            onSaved={onSaved}
+          />
         )}
         {activeTab === "milestones" && (
           <MilestonesTab
@@ -189,6 +195,9 @@ function ProjectRow({ project, displayIndex, showBudget, list, viewer, budgetVie
     canSeeBudget:
       canViewProjectBudget(budgetView, project, viewer.assignedCollege) ||
       isOwnProject(project, viewer.userId),
+    /* Plan fields (GPB columns): a GAD Focal Person only, since Project
+       Monitoring lists GPBs PCW has already approved or disapproved. */
+    canEditPlan: isGpbManagerRole(viewer.role),
     /* The events API links an event only to the creator's own project, and
        only event-creator roles may create one. */
     canCreateEvent:

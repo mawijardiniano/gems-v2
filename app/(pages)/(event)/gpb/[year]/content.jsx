@@ -235,6 +235,7 @@ export default function ProjectContent({ sidebarOpen, backPath = "/gpb" }) {
           handleEditRowChange={edit.handleEditRowChange}
           handleRemoveEditActivityRow={edit.handleRemoveEditActivityRow}
           saveEdit={edit.saveEdit}
+          decidedStatus={gpbOpen ? "" : gpbStatus?.status || ""}
         />
       )}
 

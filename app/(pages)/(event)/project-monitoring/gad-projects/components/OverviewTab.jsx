@@ -24,6 +24,11 @@ import {
   StatusPill,
   inputClass,
 } from "./DetailFields";
+import ChangeHistoryModal from "./ChangeHistoryModal";
+import GpbEditProjectModal from "../../../gpb/[year]/components/GpbEditProjectModal";
+import { useEditProject } from "../../../gpb/[year]/hooks/useProjectForms";
+import { normalizeGpbProject } from "../../../gpb/[year]/lib/projectForm";
+import { PLAN_FIELDS } from "@/data/lib/projectAccess";
 
 const APPROVAL_MAX_LENGTH = 500;
 
@@ -33,11 +38,63 @@ const SectionTitle = ({ children }) => (
   <h4 className="text-sm font-semibold text-fg">{children}</h4>
 );
 
-/* The plan fields as encoded in the GPB. Read-only here. */
-function ProjectInformation({ project }) {
+/* The plan fields as encoded in the GPB. A GAD Focal Person may correct them
+   here with the GPB's own edit form, also after PCW has approved or
+   disapproved the GPB; each change lands in the Change History, opened with
+   the History button. */
+function ProjectInformation({ project, canEditPlan, canSeeBudget, onPlanSaved }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const edit = useEditProject({
+    year: project.year,
+    projects: [],
+    onSaved: (saved) => {
+      if (!saved) return;
+      /* Only the plan fields: the rest of the record (events, attendance)
+         is hydrated by the list and is not in the save response. */
+      onPlanSaved(
+        Object.fromEntries(
+          PLAN_FIELDS.filter((f) => saved[f] !== undefined).map((f) => [f, saved[f]]),
+        ),
+      );
+    },
+  });
+
   return (
     <section className={card}>
-      <SectionTitle>Project Information</SectionTitle>
+      <div className="flex items-center justify-between gap-2">
+        <SectionTitle>Project Information</SectionTitle>
+        <div className="flex items-center gap-2">
+          <EditButton onClick={() => setHistoryOpen(true)}>History</EditButton>
+          {canEditPlan && (
+            <EditButton onClick={() => edit.startEdit(normalizeGpbProject(project))}>
+              Edit
+            </EditButton>
+          )}
+        </div>
+      </div>
+      <ChangeHistoryModal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        projectId={project._id}
+        projectTitle={getArrayValue(project.gad_activity)[0] || ""}
+        canSeeBudget={canSeeBudget}
+      />
+      {edit.editRow && (
+        <GpbEditProjectModal
+          cancelEdit={edit.cancelEdit}
+          editDuplicateWarnings={edit.editDuplicateWarnings}
+          editError={edit.editError}
+          editLoading={edit.editLoading}
+          editRow={edit.editRow}
+          handleAddEditActivityRow={edit.handleAddEditActivityRow}
+          handleEditActivityDescriptionChange={edit.handleEditActivityDescriptionChange}
+          handleEditActivityTitleChange={edit.handleEditActivityTitleChange}
+          handleEditRowChange={edit.handleEditRowChange}
+          handleRemoveEditActivityRow={edit.handleRemoveEditActivityRow}
+          saveEdit={edit.saveEdit}
+          decidedStatus="decided"
+        />
+      )}
       <DetailRow
         label="Fiscal Year"
         value={project.year ? fyLabel(project.year) : "—"}
@@ -316,10 +373,23 @@ function ApprovalCard({ project, canManage, onSaved }) {
 
 /* "Overview" tab: the plan on the left; schedule and approval, the two
    things a manager updates, stacked on the right. */
-export default function OverviewTab({ project, canManage, onSaved }) {
+export default function OverviewTab({
+  project,
+  canManage,
+  canEditPlan = false,
+  canSeeBudget = false,
+  onSaved,
+}) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-4 items-start animate-fade-in">
-      <ProjectInformation project={project} />
+      <div className="space-y-4">
+        <ProjectInformation
+          project={project}
+          canEditPlan={canEditPlan}
+          canSeeBudget={canSeeBudget}
+          onPlanSaved={onSaved}
+        />
+      </div>
       <div className="space-y-4">
         <ScheduleSection project={project} canManage={canManage} onSaved={onSaved} />
         <ApprovalCard project={project} canManage={canManage} onSaved={onSaved} />

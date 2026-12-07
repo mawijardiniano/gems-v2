@@ -9,7 +9,7 @@ import {
 import Project from "@/models/projects";
 import "@/models/event";
 import "@/models/profile";
-import { logActivity } from "@/data/lib/activityLog";
+import { diffFields, logActivity } from "@/data/lib/activityLog";
 import { requireAuth } from "@/data/lib/auth";
 import { findDuplicates } from "@/data/lib/duplicateDetection";
 import {
@@ -27,12 +27,18 @@ import { buildObjectUrl } from "@/data/lib/storage";
 import { clearProjectReportCaches } from "@/data/lib/cache";
 import mongoose from "mongoose";
 import {
+  DECIDED_GPB_FIXED_MESSAGE,
   GPB_LOCKED_MESSAGE,
+  PLAN_FIELDS,
+  canEditPlanFields,
   canManageProject,
   canViewProjectDetails,
+  isGpbDecided,
   isGpbLocked,
   planFieldsTouched,
+  planSnapshot,
 } from "@/data/lib/projectAccess";
+import { resolveProjectActivities } from "@/data/lib/projectActivities";
 import {
   collectProjectFileKeys,
   findForeignProjectKey,
@@ -204,16 +210,35 @@ export async function PUT(req, { params }) {
       );
     }
 
-    /* An approved GPB freezes the plan itself. Implementation records
-       (actuals, milestones, schedule and status, Gantt) stay editable. */
+    /* An approved GPB freezes the plan itself for everyone but a GAD Focal
+       Person. Implementation records (actuals, milestones, schedule and
+       status, Gantt) stay editable. Once PCW has decided (approved or
+       disapproved), the reference number stays fixed for everyone. */
+    let gpbStatus = null;
     if (planFieldsTouched(body).length > 0) {
       const gpb = await GPB.findOne({ year: project.year })
         .select("status_of_gpb.status")
         .lean();
-      if (isGpbLocked(gpb)) {
+      gpbStatus = gpb?.status_of_gpb?.status || null;
+      if (!canEditPlanFields(user.role, gpb)) {
         return Response.json({ error: GPB_LOCKED_MESSAGE }, { status: 409 });
       }
+      /* Only a real change counts: edit forms send the unchanged number back. */
+      if (
+        isGpbDecided(gpb) &&
+        body.reference_number !== undefined &&
+        normalizeRefNumber(body.reference_number) !==
+          normalizeRefNumber(project.reference_number)
+      ) {
+        return Response.json(
+          { error: DECIDED_GPB_FIXED_MESSAGE },
+          { status: 409 },
+        );
+      }
     }
+
+    /* The plan as it stood, for the old → new change history. */
+    const planBefore = planSnapshot(project.toObject());
 
     /* Evidence and proof keys are deleted with the project, so they must be
        the caller's own uploads or already on this project. */
@@ -422,6 +447,55 @@ export async function PUT(req, { params }) {
 
     await project.save();
 
+    /* A renamed GAD activity keeps its events: events name their activity by
+       title, so each renamed title (same position, old title gone) is carried
+       over to this project's events that used it. */
+    const oldActivities = resolveProjectActivities({
+      gad_activity: planBefore.gad_activity,
+    });
+    const newActivities = resolveProjectActivities(project.toObject());
+    const renames = oldActivities
+      .map((from, i) => ({ from, to: newActivities[i] }))
+      .filter(
+        ({ from, to }) => to && from !== to && !newActivities.includes(from),
+      );
+    for (const { from, to } of renames) {
+      try {
+        await Event.updateMany(
+          { project: project._id, gad_activity: from },
+          { $set: { gad_activity: to } },
+        );
+      } catch (renameError) {
+        console.error("Event activity rename failed:", renameError);
+      }
+    }
+
+    /* Plan fields that really changed, with their old and new values. Logged
+       on their own so the project's Change History can show them; a change
+       after PCW approval is a warning, so it stands out in Activity Logs. */
+    const planChanges = diffFields(
+      planBefore,
+      planSnapshot(project.toObject()),
+      PLAN_FIELDS,
+    );
+    if (planChanges.length > 0) {
+      const gpbState = String(gpbStatus || "draft").toLowerCase();
+      await logActivity({
+        req,
+        action: "PROJECT_PLAN_EDIT",
+        description: `GPB project plan edited for year ${project.year} (GPB ${gpbState})`,
+        resource_type: "project",
+        resource_id: id,
+        severity: gpbState === "approved" ? "warning" : "info",
+        changes: planChanges,
+        metadata: {
+          year: project.year,
+          gpbStatus: gpbState,
+          ...(renames.length ? { renamedActivities: renames } : {}),
+        },
+      });
+    }
+
     await logActivity({
       req,
       action: "PROJECT_UPDATE",
@@ -432,6 +506,9 @@ export async function PUT(req, { params }) {
       metadata: {
         year: project.year,
         updatedFields: Object.keys(body).filter((key) => key !== "userId"),
+        /* Plan changes from this save, if any, are in PROJECT_PLAN_EDIT with
+           their values; older entries without this flag predate that. */
+        planDiffed: true,
       },
     });
 
