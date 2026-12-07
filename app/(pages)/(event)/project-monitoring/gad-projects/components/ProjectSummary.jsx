@@ -9,7 +9,7 @@ import {
   FaWallet,
 } from "react-icons/fa";
 import { formatPeso } from "@/data/lib/money";
-import { getArrayValue } from "../../lib/projectView";
+import { getArrayValue, getFieldValue } from "../../lib/projectView";
 import {
   PROJECT_STATUS_META,
   getProjectStatus,
@@ -46,21 +46,32 @@ export default function ProjectSummary({ project, canSeeBudget, onOpenTab, onClo
   const title = getArrayValue(project.gad_activity)[0] || "Untitled GAD activity";
   const offices = getArrayValue(project.responsible_office).join(", ");
   const statusMeta = PROJECT_STATUS_META[getProjectStatus(project)];
+  const projectType = String(getFieldValue(project.project_type) || "").trim();
   const { milestones, attendance, budget, warnings } = health;
 
   return (
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
+          {(project.reference_number || projectType) && (
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-secondary-600">
+              {project.reference_number && (
+                <span className="font-mono">{project.reference_number}</span>
+              )}
+              {projectType && <span>{projectType}</span>}
+            </p>
+          )}
           <h3 className="text-base font-semibold leading-snug text-fg line-clamp-2" title={title}>
             {title}
           </h3>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
-            {project.reference_number && (
-              <span className="font-mono text-fg-4">{project.reference_number}</span>
-            )}
             {offices && <span>{offices}</span>}
             {project.year && <span className="whitespace-nowrap">FY {project.year}</span>}
+            {/* The planned GAD budget; `budget` is null for viewers whose
+                budget scope does not cover this project. */}
+            {budget && budget.planned > 0 && (
+              <span className="whitespace-nowrap">Budget {formatPeso(budget.planned)}</span>
+            )}
             <StatusPill meta={statusMeta} />
           </div>
         </div>
