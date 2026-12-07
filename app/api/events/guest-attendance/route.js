@@ -34,6 +34,7 @@ const MAX_LEN = {
   department_office_org: 200,
   position_designation: 200,
   program_year_section: 200,
+  id_number: 40,
 };
 /* Collapses whitespace. The pattern was `/s+/` (no backslash), which
    replaced every letter "s" with a space: "Jessica Santos" was stored as
@@ -205,6 +206,13 @@ export async function POST(req) {
           ? ""
           : clean(b?.position_designation, MAX_LEN.position_designation),
       program_year_section: buildProgramYearSection(b),
+      /* Optional, Students and Employees only. Kept for the organizer's
+         cross-check against GEMS records; the reply never says whether it
+         exists, so the form cannot be used to probe IDs. */
+      id_number:
+        b.participant_type === "Student" || b.participant_type === "Employee"
+          ? clean(b?.id_number, MAX_LEN.id_number)
+          : "",
     };
 
     /* The same check-in is the same name *and* contact, participant type and

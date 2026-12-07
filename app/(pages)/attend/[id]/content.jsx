@@ -37,6 +37,16 @@ const EMPTY = {
   program: "",
   year: "",
   section: "",
+  /* Optional on the typed form, Students and Employees only: lets the
+     organizer cross-check the check-in against the GEMS record. */
+  id_number: "",
+};
+
+/* The ID number a failed lookup was tried with, carried into the form (an
+   email stays out of it). */
+const idFromIdentifier = (value) => {
+  const v = String(value || "").trim();
+  return v && !v.includes("@") ? v : "";
 };
 
 
@@ -225,6 +235,10 @@ export default function AttendContent() {
     setError("");
     setNotFound(false);
     setMatch(null);
+    setForm((p) => ({
+      ...p,
+      id_number: p.id_number || idFromIdentifier(identifier),
+    }));
     setStep("form");
   };
 
@@ -290,6 +304,10 @@ export default function AttendContent() {
          the form rather than leaving the person stuck. */
       if (data?.code === "NOT_FOUND" || data?.code === "INCOMPLETE_PROFILE") {
         setMatch(null);
+        setForm((p) => ({
+          ...p,
+          id_number: p.id_number || idFromIdentifier(identifier),
+        }));
         setStep("form");
         setError(data.message);
       } else {
@@ -329,6 +347,9 @@ export default function AttendContent() {
         year: isStudent ? form.year : "",
         section: isStudent ? form.section.trim() : "",
         position_designation: isStudent ? "" : form.position_designation.trim(),
+        id_number: usesLookup(form.participant_type)
+          ? form.id_number.trim()
+          : "",
       });
       setDone(doneFrom(res.data));
     } catch (err) {
@@ -881,6 +902,27 @@ export default function AttendContent() {
             <div className="mt-4 space-y-4">
               {/* The participant type was picked on the first screen and is
                   shown in the bar above; "Change" goes back to it. */}
+              {usesLookup(form.participant_type) && (
+                <div>
+                  <label className="label" htmlFor="id_number">
+                    {isStudent ? "Student ID Number" : "Employee ID Number"}
+                  </label>
+                  <input
+                    id="id_number"
+                    name="id_number"
+                    className="input"
+                    autoComplete="off"
+                    maxLength={40}
+                    value={form.id_number}
+                    onChange={(e) => set("id_number", e.target.value)}
+                    placeholder={isStudent ? "e.g. 21-01234" : "e.g. EMP-0123"}
+                    aria-describedby="id_number_help"
+                  />
+                  <p id="id_number_help" className={helperCls}>
+                    Optional — helps the organizer confirm your check-in faster.
+                  </p>
+                </div>
+              )}
               <div>
                 <label className="label" htmlFor="department_office_org">
                   College / Office / Organization

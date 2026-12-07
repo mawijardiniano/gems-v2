@@ -68,5 +68,18 @@ export function useEventGuests(eventId, { active = true } = {}) {
     reload();
   };
 
-  return { guests, counts, loading, error, reload, validate };
+  /* Links a typed QR check-in to the GEMS account the organizer picked from
+     its profile_match, which approves it; then refreshes. */
+  const linkProfile = async (guestId, userId) => {
+    if (!guestId || !userId || !eventId) return;
+    await axios.patch("/api/events/guests", {
+      event_id: eventId,
+      guest_id: guestId,
+      user_id: userId,
+      action: "link",
+    });
+    reload();
+  };
+
+  return { guests, counts, loading, error, reload, validate, linkProfile };
 }

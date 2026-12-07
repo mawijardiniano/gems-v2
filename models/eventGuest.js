@@ -50,6 +50,10 @@ const EventGuestSchema = new Schema(
     department_office_org: { type: String, default: "", trim: true },
     position_designation: { type: String, default: "", trim: true },
     program_year_section: { type: String, default: "", trim: true },
+    /* Student / employee ID typed on the QR form (optional). Organizer-only:
+       used to cross-check the row against GEMS records while validating
+       (data/lib/guestProfileMatch.js). */
+    id_number: { type: String, default: "", trim: true },
     attended_at: { type: Date, default: Date.now },
     /* qr-scan: public no-login check-in form. manual-encode: an organizer
        recorded a profile holder straight from the Attendance tab, so the row
