@@ -43,7 +43,7 @@ export async function GET(req) {
     /* The attendee list is left out: callers only need the events, and it
        would hand every other attendee's id to whoever asks. */
     const createdEvents = await Event.find({ created_by: user_id })
-      .select("-attended_users")
+      .select("-attended_users -attendance_hardcopies")
       .sort(sort)
       .limit(limit)
       .lean();
@@ -66,7 +66,7 @@ export async function GET(req) {
     const attendedEvents = await Event.find({
       _id: { $in: [...participatedIds] },
     })
-      .select("-attended_users")
+      .select("-attended_users -attendance_hardcopies")
       .sort(sort)
       .limit(limit)
       .lean();

@@ -21,6 +21,8 @@ export const UPLOAD_FOLDER_RULES = {
   "gfps/issuance": [...PDF_EXTS, ".jpg", ".jpeg", ".png"],
   /* Memos behind University Officials and GAD Coordinators. */
   "org-issuance": [...PDF_EXTS, ".jpg", ".jpeg", ".png"],
+  /* Scans or photos of an event's handwritten attendance sheet. */
+  "event-attendance-hardcopy": [...PDF_EXTS, ".jpg", ".jpeg", ".png"],
 };
 
 /** The server's per-file limit. */

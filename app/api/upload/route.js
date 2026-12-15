@@ -10,6 +10,7 @@ import AccomplishmentReport from "@/models/accomplishment_report";
 import GPB from "@/models/gpb";
 import AcademicProject from "@/models/academicProject";
 import ResearchExtensionProject from "@/models/researchExtensionProject";
+import { isEventOrganizer } from "@/data/lib/eventAccess";
 import {
   MODULE_EDITOR_ROLES,
   isProjectManagerRole,
@@ -88,7 +89,14 @@ async function canDeleteReferencedKey(key, user, canManageGPB) {
       Project.find(fileQuery).select("createdBy").lean(),
       AcademicProject.find(fileQuery).select("createdBy").lean(),
       ResearchExtensionProject.find(fileQuery).select("createdBy").lean(),
-      Event.find({ "event_poster.key": key }).select("created_by").lean(),
+      Event.find({
+        $or: [
+          { "event_poster.key": key },
+          { "attendance_hardcopies.key": key },
+        ],
+      })
+        .select("created_by event_poster.key")
+        .lean(),
       AccomplishmentReport.find({
         $or: [
           { "office_memorandum.key": key },
@@ -114,7 +122,13 @@ async function canDeleteReferencedKey(key, user, canManageGPB) {
     ...[...academic, ...research].map(
       (p) => owns(p.createdBy) || MODULE_EDITOR_ROLES.includes(role),
     ),
-    ...events.map((e) => owns(e.created_by)),
+    /* A poster is the creator's; a handwritten attendance sheet is managed
+       by the event's organizers, like the rest of its attendance. */
+    ...events.map((e) =>
+      e.event_poster?.key === key
+        ? owns(e.created_by)
+        : isEventOrganizer(user, e),
+    ),
     ...reports.map((r) => owns(r.submitted_by)),
     ...(gpbRef ? [canManageGPB] : []),
   ];

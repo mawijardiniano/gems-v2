@@ -301,10 +301,21 @@ export default function EventManageContent({ backPath = "/events-list" }) {
           guestSearch={guestSearch}
           setGuestSearch={setGuestSearch}
           /* A manual encode changes both stores, so both are refreshed. */
-          onEncoded={() => {
+          onEncoded={(result) => {
             guestSheet.reload();
             record.reload();
+            /* The modal closes on success, so the confirmation shows here. */
+            if (result?.recorded) {
+              showToast(`Attendance recorded — ${result.recorded}`);
+            }
           }}
+          /* The route answers with the saved list; no reload needed. */
+          onHardcopiesChange={(list) =>
+            record.setEvent((prev) =>
+              prev ? { ...prev, attendance_hardcopies: list } : prev,
+            )
+          }
+          onToast={showToast}
         />
       )}
 

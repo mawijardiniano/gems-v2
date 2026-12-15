@@ -22,6 +22,9 @@ export const REPORT_FOLDERS = {
 
 export const POSTER_FOLDER = "events/posters";
 
+/* Handwritten attendance sheets on the event (Event.attendance_hardcopies). */
+export const ATTENDANCE_HARDCOPY_FOLDER = "event-attendance-hardcopy";
+
 /**
  * A stored file's storage key: its saved `key`, else the path of its `url`.
  * The pages used to split the URL on ".com/", which returned nothing for any

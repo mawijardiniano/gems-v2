@@ -9,7 +9,8 @@ import { collectReportFileKeys } from "@/data/lib/eventFileKeys";
 
 /**
  * Deletes an event together with everything attached to it:
- *   - poster + accomplishment-report files in the storage bucket
+ *   - poster, handwritten attendance sheets and accomplishment-report files
+ *     in the storage bucket
  *   - the accomplishment report document
  *   - the `events` reference held by any project
  *
@@ -28,6 +29,9 @@ export async function deleteEventCascade(eventOrId) {
 
   const keys = [];
   if (event.event_poster?.key) keys.push(event.event_poster.key);
+  for (const sheet of event.attendance_hardcopies || []) {
+    if (sheet?.key) keys.push(sheet.key);
+  }
 
   const reports = await AccomplishmentReport.find({ event_id: id });
   for (const report of reports) keys.push(...collectReportFileKeys(report));

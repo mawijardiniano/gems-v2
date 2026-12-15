@@ -6,7 +6,7 @@ import ResearchExtensionProject from "@/models/researchExtensionProject";
 import GPB from "@/models/gpb";
 import GFPS from "@/models/gfps";
 import OrgIssuance from "@/models/orgIssuance";
-import { canViewEventReport } from "@/data/lib/eventAccess";
+import { canViewEventReport, isEventOrganizer } from "@/data/lib/eventAccess";
 import { canViewProjectDetails } from "@/data/lib/projectAccess";
 import { canAccessGpb, EVENT_ROLE_PAGE_ACCESS } from "@/data/lib/roleAccess";
 import { normalizeRole } from "@/data/lib/notifications";
@@ -26,6 +26,7 @@ import { fileKeyKind, uploaderOfKey } from "@/data/lib/fileKeyKinds";
  * - event posters: anyone signed in (they are shown publicly anyway)
  * - accomplishment-report files: who may read that event's report
  * - expenditure evidence / milestone proofs: who may read that project
+ * - handwritten attendance sheets: that event's organizers
  * - GPB scanned copies: the GPB roles
  * - knowledge resources: the knowledge-resource roles
  * - GFPS issuances: the roles that can open the GFPS page
@@ -57,6 +58,8 @@ export async function canReadStoredFile(user, key) {
       return canReadGfpsIssuance(user, key);
     case "org-issuance":
       return canReadOrgIssuance(user, key);
+    case "attendance-hardcopy":
+      return canReadAttendanceHardcopy(user, key);
     default:
       return false;
   }
@@ -78,6 +81,16 @@ async function canReadReportFile(user, key) {
     .select("created_by")
     .lean();
   return Boolean(event) && canViewEventReport(user, event);
+}
+
+/* A signed paper attendance sheet carries names and signatures: the same
+   people who may read the event's guest sheet may read it. */
+async function canReadAttendanceHardcopy(user, key) {
+  const event = await Event.findOne({ "attendance_hardcopies.key": key })
+    .select("created_by")
+    .lean();
+  if (!event) return isUploader(user, key);
+  return isEventOrganizer(user, event);
 }
 
 const PROJECT_KEY_QUERY = (key) => ({

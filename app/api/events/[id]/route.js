@@ -119,6 +119,8 @@ export async function GET(req, { params }) {
       );
       delete event.cancel_reason;
       delete event.cancelled_by;
+      /* Signed paper sheets list other people's names. */
+      delete event.attendance_hardcopies;
     }
 
     /* Names, birthdays and sex-at-birth live in the vault. The attendance modal
