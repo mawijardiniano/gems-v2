@@ -309,6 +309,13 @@ export default function EventManageContent({ backPath = "/events-list" }) {
               showToast(`Attendance recorded — ${result.recorded}`);
             }
           }}
+          /* The route answers with the saved list; no reload needed. */
+          onHardcopiesChange={(list) =>
+            record.setEvent((prev) =>
+              prev ? { ...prev, attendance_hardcopies: list } : prev,
+            )
+          }
+          onToast={showToast}
         />
       )}
 

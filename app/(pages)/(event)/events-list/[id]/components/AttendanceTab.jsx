@@ -17,6 +17,7 @@ import {
 } from "react-icons/fi";
 import { FaUserCheck } from "react-icons/fa";
 import ManualEncodeModal from "./ManualEncodeModal";
+import AttendanceHardcopyCard from "./AttendanceHardcopyCard";
 import ProfileMatchModal from "./ProfileMatchModal";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
@@ -251,6 +252,16 @@ export default function AttendanceTab(props) {
           <FiUserPlus size={15} /> Encode Attendance
         </Button>
       </div>
+
+      {/* For events whose participants signed a paper sheet instead. */}
+      {props.event?._id && (
+        <AttendanceHardcopyCard
+          eventId={props.event._id}
+          files={props.event.attendance_hardcopies}
+          onChange={props.onHardcopiesChange}
+          onToast={props.onToast}
+        />
+      )}
 
       <div className="flex flex-col sm:flex-row justify-between gap-3">
         <div className="relative flex-1 max-w-md">

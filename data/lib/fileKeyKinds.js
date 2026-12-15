@@ -3,7 +3,11 @@
    tests share it. Upload routes write `<folder>/<uploaderId>/<name>`. */
 
 // Relative paths (not "@/"), so node --test can load this file directly.
-import { POSTER_FOLDER, REPORT_FOLDERS } from "./eventFileKeys.js";
+import {
+  ATTENDANCE_HARDCOPY_FOLDER,
+  POSTER_FOLDER,
+  REPORT_FOLDERS,
+} from "./eventFileKeys.js";
 import { EVIDENCE_FOLDER, PROOF_FOLDER } from "./projectFileKeys.js";
 import { S3_FOLDER as KNOWLEDGE_FOLDER } from "./knowledgeResources.js";
 
@@ -21,6 +25,7 @@ const FOLDER_KINDS = [
   [KNOWLEDGE_FOLDER, "knowledge"],
   [GFPS_ISSUANCE_FOLDER, "gfps-issuance"],
   [ORG_ISSUANCE_FOLDER, "org-issuance"],
+  [ATTENDANCE_HARDCOPY_FOLDER, "attendance-hardcopy"],
 ];
 
 const isSafeKey = (key) => {

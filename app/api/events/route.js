@@ -225,8 +225,8 @@ export async function GET(req) {
         /* Only the number of attendees leaves this route. The list used to
            hand every attendee's id to any signed-in account; the screens only
            ever read its length. The event page (/api/events/[id]) serves the
-           list itself, to organizers. */
-        query.select("-attended_users");
+           list itself, to organizers. Handwritten attendance sheets too. */
+        query.select("-attended_users -attendance_hardcopies");
 
         const rows = await query
           .populate({

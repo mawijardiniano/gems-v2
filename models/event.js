@@ -179,6 +179,19 @@ const EventSchema = new Schema(
         default: "",
       },
     },
+    /* Scans or photos of a handwritten attendance sheet, for events whose
+       participants signed on paper instead of the QR form. Organizers only
+       (app/api/events/[id]/attendance-hardcopy). */
+    attendance_hardcopies: [
+      {
+        _id: false,
+        url: { type: String, default: "" },
+        key: { type: String, required: true },
+        name: { type: String, default: "" },
+        uploaded_by: { type: Schema.Types.ObjectId, ref: "UserAuth" },
+        uploaded_at: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true, optimisticConcurrency: true },
 );
