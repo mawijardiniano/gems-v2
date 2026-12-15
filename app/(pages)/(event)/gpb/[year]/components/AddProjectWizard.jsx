@@ -7,6 +7,7 @@ import OfficeMultiSelect from "../../../components/OfficeMultiSelect";
 import { toOfficeArray } from "@/data/lib/colleges";
 import { useDialog } from "@/hooks/useDialog";
 import Button from "@/components/ui/Button";
+import GadActivityFields from "./GadActivityFields";
 
 /* Extracted from the GPB year page (gpb/[year]/content.jsx). The page owns
    the state and handlers and passes them in. */
@@ -315,67 +316,14 @@ export default function AddProjectWizard({
 
         {wizardStep === 3 && (
           <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-fg-3 mb-1">
-                GAD Activity <span className="text-danger">*</span>
-              </label>
-              <p className="text-xs text-fg-muted mb-2">
-                Type the activity title, then its description underneath.
-                Both print inside the single GAD Activity column.
-              </p>
-              {newProject.gad_activity.map((val, idx) => (
-                <div
-                  key={idx}
-                  className="flex gap-2 mb-2 rounded-lg border border-line bg-subtle p-2"
-                >
-                  <div className="flex-1 space-y-2">
-                    <textarea
-                      className="w-full border border-line-strong rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-secondary-500"
-                      rows={2}
-                      placeholder="GAD activity title"
-                      value={val}
-                      onChange={(e) =>
-                        handleActivityTitleChange(idx, e.target.value)
-                      }
-                    />
-                    <textarea
-                      className="w-full border border-line-strong rounded-lg px-3 py-2 text-xs text-fg-4 focus:outline-none focus:ring-2 focus:ring-secondary-500"
-                      rows={2}
-                      placeholder="Description (optional)"
-                      value={
-                        alignActivityDescriptions(
-                          newProject.gad_activity,
-                          newProject.gad_activity_description,
-                        )[idx] || ""
-                      }
-                      onChange={(e) =>
-                        handleActivityDescriptionChange(idx, e.target.value)
-                      }
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    {newProject.gad_activity.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveActivityRow(idx)}
-                        className="px-2 py-1 bg-red-500 text-white rounded text-xs"
-                      >
-                        -
-                      </button>
-                    )}
-                    {idx === newProject.gad_activity.length - 1 && (
-                      <button
-                        type="button"
-                        onClick={handleAddActivityRow}
-                        className="px-2 py-1 bg-green-500 text-white rounded text-xs"
-                      >
-                        +
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <GadActivityFields
+              activities={newProject.gad_activity}
+              descriptions={newProject.gad_activity_description}
+              onTitleChange={handleActivityTitleChange}
+              onDescriptionChange={handleActivityDescriptionChange}
+              onAdd={handleAddActivityRow}
+              onRemove={handleRemoveActivityRow}
+            />
             {!isAttributedProgram(newProject) && (
               <div>
                 <label className="block text-sm font-medium text-fg-3 mb-1">
