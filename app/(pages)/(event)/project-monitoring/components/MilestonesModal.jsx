@@ -18,6 +18,7 @@ import {
   buildUnifiedRows,
   mergeUploadedGantt,
 } from "@/data/lib/gantt";
+import ActivityModal from "./ActivityModal";
 import GanttEncodeTab from "./GanttEncodeTab";
 import GanttUploadReview from "./GanttUploadReview";
 import GanttUploadTab from "./GanttUploadTab";
@@ -64,8 +65,7 @@ export default function MilestonesModal({
 }) {
   const { confirm, confirmDialog } = useConfirm();
   const fileLifecycle = useFileUploads();
-  /* Index of the row whose proofs are uploading, or null. */
-  /* A row whose proofs are uploading, or null; isUploadingTarget(i) per row. */
+  /* Non-null while proofs are uploading in the activity form. */
   const uploadingRow = fileLifecycle.uploading;
 
   /* One row per activity, carrying its milestone progress. Older projects
@@ -99,7 +99,9 @@ export default function MilestonesModal({
     return Number(project?.year) || new Date().getFullYear();
   }, [project, activities]);
 
-  const [editingActivity, setEditingActivity] = useState(null);
+  /* The activity form: null when closed, { rid: null } to add a row, or
+     { rid } of the row being edited. */
+  const [activityForm, setActivityForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   /* A parsed Gantt file waiting in the review dialog, or null. */
@@ -125,7 +127,7 @@ export default function MilestonesModal({
     return next;
   };
 
-  /* Inline editors are unmounted by switching tab, collapsing the card or
+  /* This editor is unmounted by switching tab, collapsing the card or
      paging away — none of which went through Cancel, so proofs uploaded but
      never saved stayed in storage. After a save, commit() has made them
      "original", so nothing saved is deleted here. */
@@ -160,15 +162,39 @@ export default function MilestonesModal({
     };
   }, [rows]);
 
-  /* Appends a blank activity and opens it for editing. */
+  /* Opens the Add Activity form; the row is appended when it is submitted. */
   const addRow = () => {
     if (rows.length >= MAX_GANTT_ACTIVITIES) {
       setError(`You can add up to ${MAX_GANTT_ACTIVITIES} activities.`);
       return;
     }
-    setEditingActivity(rows.length);
-    setDirty(true);
-    setRows((prev) => [...prev, emptyRow()]);
+    setActivityForm({ rid: null });
+  };
+
+  const editRow = (index) => {
+    const rid = rowsRef.current[index]?._rid;
+    if (rid) setActivityForm({ rid });
+  };
+
+  /* The row the activity form is editing, or null when adding. */
+  const formRow =
+    activityForm?.rid != null
+      ? rows.find((row) => row._rid === activityForm.rid) || null
+      : null;
+
+  /* Adds the submitted activity, or replaces the edited row (matched by id).
+     Saved proofs removed in the form wait for the save; ones uploaded this
+     session are deleted now. */
+  const submitActivity = (draft, removedProofs) => {
+    const rid = activityForm?.rid;
+    setActivityForm(null);
+    setError("");
+    commitRows((prev) =>
+      rid == null
+        ? [...prev, { ...emptyRow(), ...draft }]
+        : prev.map((row) => (row._rid === rid ? { ...row, ...draft } : row)),
+    );
+    removedProofs.forEach((file) => fileLifecycle.release(file));
   };
 
   /* An uploaded Gantt replaces the plan once confirmed in the review dialog;
@@ -177,7 +203,6 @@ export default function MilestonesModal({
   const applyUploadedGantt = (diff) => {
     const { file, rows: parsed } = pendingUpload;
     setPendingUpload(null);
-    setEditingActivity(null);
     setError("");
     commitRows((prev) => withRowIds(mergeUploadedGantt(parsed, prev)));
     setAppliedNotice({
@@ -190,13 +215,6 @@ export default function MilestonesModal({
       noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       noticeRef.current?.focus({ preventScroll: true });
     });
-  };
-
-  const updateRow = (index, patch) => {
-    setDirty(true);
-    setRows((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, ...patch } : row)),
-    );
   };
 
   /** Keeps the file lifecycle in sync with every proof key currently attached. */
@@ -225,57 +243,7 @@ export default function MilestonesModal({
       return;
     }
     const rid = row._rid;
-    setEditingActivity(null);
     commitRows((prev) => prev.filter((r) => r._rid !== rid));
-  };
-
-  const handleProofUpload = async (index, e) => {
-    const fileList = Array.from(e.target.files || []);
-    e.target.value = "";
-    if (fileList.length === 0) return;
-
-    const rowId = rowsRef.current[index]?._rid;
-    setError("");
-    try {
-      const uploaded = await fileLifecycle.upload(fileList, {
-        folder: "milestone-proof",
-        label: "Proof files",
-        target: index,
-      });
-
-      /* Built on the latest rows and matched by id: edits made while the
-         upload ran survive, and a removed row does not receive the files. */
-      /* null: the editor closed while it ran; the files were deleted. */
-      if (!uploaded) return;
-
-      let attached = false;
-      commitRows((prev) =>
-        prev.map((row) => {
-          if (row._rid !== rowId) return row;
-          attached = true;
-          return { ...row, proofs: [...(row.proofs || []), ...uploaded] };
-        }),
-      );
-      if (!attached) await fileLifecycle.discard(uploaded);
-    } catch (err) {
-      setError(err.message || "Failed to upload proof files");
-    }
-  };
-
-  const removeProof = (index, file) => {
-    commitRows((prev) =>
-      prev.map((row, i) =>
-        i === index
-          ? {
-              ...row,
-              proofs: (row.proofs || []).filter((proof) => proof !== file),
-            }
-          : row,
-      ),
-    );
-    /* Files uploaded in this session are deleted right away; files that were
-       already saved are only released when the save is committed. */
-    fileLifecycle.release(file);
   };
 
   const dialogRef = useDialog(saving ? null : () => closeAndCleanup());
@@ -535,14 +503,8 @@ export default function MilestonesModal({
               </p>
               <GanttEncodeTab
                 rows={rows}
-                editingIndex={editingActivity}
-                onEditingChange={setEditingActivity}
-                onUpdate={updateRow}
+                onEdit={editRow}
                 onRemove={removeRow}
-                onUploadProof={handleProofUpload}
-                onRemoveProof={removeProof}
-                isUploading={(i) => fileLifecycle.isUploadingTarget(i)}
-                uploadBusy={uploadingRow !== null}
               />
             </section>
 
@@ -595,6 +557,23 @@ export default function MilestonesModal({
           </Button>
         </div>
       </div>
+      {activityForm && (activityForm.rid == null || formRow) && (
+        <ActivityModal
+          key={activityForm.rid ?? "new"}
+          initial={formRow}
+          onCancel={() => setActivityForm(null)}
+          onSubmit={submitActivity}
+          uploadProofs={(fileList) =>
+            fileLifecycle.upload(fileList, {
+              folder: "milestone-proof",
+              label: "Proof files",
+              target: "new",
+            })
+          }
+          releaseProof={fileLifecycle.release}
+          discardProofs={fileLifecycle.discard}
+        />
+      )}
       <GanttUploadReview
         pending={pendingUpload}
         currentRows={rows}
