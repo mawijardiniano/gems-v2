@@ -242,11 +242,9 @@ export default function ManualEncodeModal({
         contact: identity.contact,
         ...(differentPerson ? { confirm_different_person: true } : {}),
       });
-      setFeedback({ tone: "ok", message: `Recorded — ${name}` });
-      setPicked(null);
-      setQuery("");
-      setResults([]);
-      onEncoded?.();
+      /* Recorded: close right away; the page confirms with a toast. */
+      onEncoded?.({ recorded: name });
+      onClose?.();
     } catch (err) {
       const data = err?.response?.data || {};
       /* 409: already on the list (the loaded table was stale, or a same-name
@@ -490,16 +488,10 @@ export default function ManualEncodeModal({
               className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
                 feedback.tone === "error"
                   ? "border-danger-border bg-danger-subtle text-danger"
-                  : feedback.tone === "warn"
-                    ? "border-secondary-200 bg-secondary-50 text-secondary-800"
-                    : "border-success-border bg-success-subtle text-success"
+                  : "border-secondary-200 bg-secondary-50 text-secondary-800"
               }`}
             >
-              {feedback.tone === "ok" ? (
-                <FiCheck className="mt-0.5 shrink-0" size={13} />
-              ) : (
-                <FiAlertCircle className="mt-0.5 shrink-0" size={13} />
-              )}
+              <FiAlertCircle className="mt-0.5 shrink-0" size={13} />
               <div className="flex flex-col items-start gap-2">
                 <span>{feedback.message}</span>
                 {feedback.sameName && picked && (
@@ -525,7 +517,7 @@ export default function ManualEncodeModal({
             variant="secondary"
             className="!py-2 !px-4 !text-xs !rounded-lg"
           >
-            {feedback?.tone === "ok" ? "Done" : "Cancel"}
+            Cancel
           </Button>
           <Button
             type="button"

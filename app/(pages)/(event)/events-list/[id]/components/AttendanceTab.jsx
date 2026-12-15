@@ -642,7 +642,7 @@ export default function AttendanceTab(props) {
         eventId={props.event?._id}
         eventTitle={props.event?.title}
         existingGuests={list}
-        onEncoded={() => {
+        onEncoded={(result) => {
           /* A recorded guest lands as approved. Show the whole sheet rather
              than guessing a queue, and drop every table filter that could
              mask the new row. The row sorts first, so return to page one. */
@@ -652,7 +652,7 @@ export default function AttendanceTab(props) {
           setGuestSearch?.("");
           setPage(1);
           setSelected([]);
-          props.onEncoded?.();
+          props.onEncoded?.(result);
         }}
       />
 
