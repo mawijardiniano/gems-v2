@@ -1,10 +1,11 @@
 "use client";
 
-import { alignActivityDescriptions, emptyIndicator, isAttributedProgram, isEditRowValid } from "../lib/projectForm";
+import { emptyIndicator, isAttributedProgram, isEditRowValid } from "../lib/projectForm";
 import PerformanceIndicatorInput from "./PerformanceIndicatorInput";
 import OfficeMultiSelect from "../../../components/OfficeMultiSelect";
 import { useDialog } from "@/hooks/useDialog";
 import Button from "@/components/ui/Button";
+import GadActivityFields from "./GadActivityFields";
 
 /* Extracted from the GPB year page (gpb/[year]/content.jsx). The page owns
    the state and handlers and passes them in. */
@@ -334,81 +335,14 @@ export default function GpbEditProjectModal({
               </h3>
             </div>
             <div className="space-y-4 pl-8">
-              <div>
-                <label className="block text-sm font-medium text-fg-4 mb-1">
-                  GAD Activity <span className="text-danger">*</span>
-                </label>
-                <p className="text-xs text-fg-muted mb-2">
-                  Type the activity title, then its description underneath.
-                  Both print inside the single GAD Activity column.
-                </p>
-                <div className="space-y-3">
-                  {(editRow.gad_activity || [""]).map((val, idx) => (
-                    <div
-                      key={idx}
-                      className="flex gap-2 items-start rounded-xl border border-line bg-subtle p-2"
-                    >
-                      <span className="mt-2 text-xs text-fg-muted w-5 text-right shrink-0">
-                        {idx + 1}.
-                      </span>
-                      <div className="flex-1 space-y-2">
-                        <textarea
-                          className="w-full border border-line-strong rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-400 resize-none"
-                          rows={2}
-                          placeholder="GAD activity title"
-                          value={val}
-                          onChange={(e) =>
-                            handleEditActivityTitleChange(
-                              idx,
-                              e.target.value,
-                            )
-                          }
-                        />
-                        <textarea
-                          className="w-full border border-line-strong rounded-xl px-3 py-2 text-xs text-fg-4 focus:outline-none focus:ring-2 focus:ring-secondary-400 resize-none"
-                          rows={2}
-                          placeholder="Description (optional)"
-                          value={
-                            alignActivityDescriptions(
-                              editRow.gad_activity,
-                              editRow.gad_activity_description,
-                            )[idx] || ""
-                          }
-                          onChange={(e) =>
-                            handleEditActivityDescriptionChange(
-                              idx,
-                              e.target.value,
-                            )
-                          }
-                        />
-                      </div>
-                      <div className="flex flex-col gap-1 pointer-coarse:gap-3 mt-1 shrink-0">
-                        {(editRow.gad_activity || []).length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveEditActivityRow(idx)}
-                            aria-label="Remove activity"
-                            className="touch-target w-7 h-7 flex items-center justify-center rounded-lg bg-red-100 text-danger hover:bg-red-200 text-base font-bold transition"
-                          >
-                            −
-                          </button>
-                        )}
-                        {idx ===
-                          (editRow.gad_activity || []).length - 1 && (
-                          <button
-                            type="button"
-                            onClick={handleAddEditActivityRow}
-                            aria-label="Add activity"
-                            className="touch-target w-7 h-7 flex items-center justify-center rounded-lg bg-green-100 text-success hover:bg-green-200 text-base font-bold transition"
-                          >
-                            +
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <GadActivityFields
+                activities={editRow.gad_activity}
+                descriptions={editRow.gad_activity_description}
+                onTitleChange={handleEditActivityTitleChange}
+                onDescriptionChange={handleEditActivityDescriptionChange}
+                onAdd={handleAddEditActivityRow}
+                onRemove={handleRemoveEditActivityRow}
+              />
               <div>
                 <label className="block text-sm font-medium text-fg-4 mb-2">
                   Output Performance Indicators and Target
