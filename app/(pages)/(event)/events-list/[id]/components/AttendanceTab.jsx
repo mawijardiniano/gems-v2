@@ -21,6 +21,7 @@ import AttendanceHardcopyCard from "./AttendanceHardcopyCard";
 import ProfileMatchModal from "./ProfileMatchModal";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/useConfirm";
 
 const STATUS_META = {
   pending: {
@@ -115,6 +116,7 @@ export default function AttendanceTab(props) {
   const [rejectNote, setRejectNote] = useState("");
   const [showManualEncode, setShowManualEncode] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
 
   const q = String(guestSearch || "").toLowerCase();
 
@@ -220,6 +222,26 @@ export default function AttendanceTab(props) {
     if (selected.length === 0) return;
     setBulkBusy(true);
     await runValidate(selected, action, note);
+    setBulkBusy(false);
+  };
+
+  /* Every pending check-in on the sheet, whatever the search or filters
+     show, after the organizer confirms. */
+  const handleApproveAll = async () => {
+    const ids = list
+      .filter((g) => isGuestRecord(g) && statusOf(g) === "pending")
+      .map((g) => g._id);
+    if (ids.length === 0) return;
+    const ok = await confirm({
+      title: `Approve all ${ids.length} pending check-in${ids.length === 1 ? "" : "s"}?`,
+      message:
+        "Every pending check-in on this event is approved, including any hidden by the search or filters. They will count toward attendance and reports. Rows marked as a possible match to a GEMS profile are approved as typed, without linking. You can still reject any of them later.",
+      confirmLabel: `Approve ${ids.length}`,
+      tone: "primary",
+    });
+    if (!ok) return;
+    setBulkBusy(true);
+    await runValidate(ids, "approve");
     setBulkBusy(false);
   };
 
@@ -358,12 +380,23 @@ export default function AttendanceTab(props) {
         ))}
       </div>
 
-      {pendingCount > 0 && validationFilter === "pending" && (
+      {pendingCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-secondary-200 bg-secondary-50 px-4 py-3">
           <p className="text-sm text-secondary-800">
             <span className="font-semibold">{pendingCount}</span> check-in{pendingCount === 1 ? "" : "s"} awaiting validation. Approved guests count toward attendance and reports.
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              disabled={bulkBusy}
+              onClick={handleApproveAll}
+              variant="primary"
+              className="!py-2 !px-3 !text-xs !rounded-lg"
+            >
+              {bulkBusy ? <FiLoader className="animate-spin" size={13} /> : <FaUserCheck size={13} />}
+              Approve all pending ({pendingCount})
+            </Button>
+            {validationFilter === "pending" && (
+            <>
             <Button
               disabled={bulkBusy || selected.length === 0}
               onClick={() => handleBulk("approve")}
@@ -381,6 +414,8 @@ export default function AttendanceTab(props) {
             >
               <FiX size={13} /> Reject selected
             </Button>
+            </>
+            )}
           </div>
         </div>
       )}
@@ -646,6 +681,8 @@ export default function AttendanceTab(props) {
           onChange={(e) => setRejectNote(e.target.value)}
         />
       </Modal>
+
+      {confirmDialog}
 
       <ManualEncodeModal
         open={showManualEncode}
