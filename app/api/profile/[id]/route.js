@@ -161,6 +161,14 @@ function editableBody(body) {
     }
     if (Object.keys(kept).length) out.affiliation = kept;
   }
+  /* The forms post the Current Status as `personal.currentStatus`, but the
+     schema keeps `affiliation.person_type` when the two disagree, so a change
+     sent only on the legacy path was silently undone on save. It is lifted
+     onto the affiliation block here, as the sign-up route does. */
+  const status = out.personal?.currentStatus;
+  if (status === "Student" || status === "Employee") {
+    out.affiliation = { ...(out.affiliation || {}), person_type: status };
+  }
   return out;
 }
 
