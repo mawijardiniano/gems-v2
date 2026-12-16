@@ -31,6 +31,7 @@ const userAuthSchema = new Schema(
         "Planning Director",
         "Dean",
         "Campus Director",
+        "VPAA",
       ],
       default: "User",
     },

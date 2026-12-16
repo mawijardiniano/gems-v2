@@ -35,6 +35,7 @@ const ROLES = [
   "Planning Director",
   "Dean",
   "Campus Director",
+  "VPAA",
 ];
 
 const ROLE_COLORS = {
@@ -46,6 +47,7 @@ const ROLE_COLORS = {
   "Planning Director": "bg-teal-100 text-teal-800 ring-teal-600/20",
   Dean: "bg-secondary-100 text-secondary-800 ring-secondary-600/20",
   "Campus Director": "bg-rose-100 text-rose-800 ring-rose-600/20",
+  VPAA: "bg-amber-100 text-amber-800 ring-amber-600/20",
   User: "bg-muted text-fg-2 ring-gray-600/20",
 };
 
@@ -57,6 +59,7 @@ const ROLE_ICONS = {
   "Planning Director": HiOutlineBriefcase,
   Dean: HiOutlineAcademicCap,
   "Campus Director": HiOutlineOfficeBuilding,
+  VPAA: HiOutlineAcademicCap,
   User: HiOutlineUsers,
 };
 

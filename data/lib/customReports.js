@@ -36,6 +36,11 @@ export const CUSTOM_DATASETS = [
       { key: "program", label: "Program" },
       { key: "yearLevel", label: "Year Level" },
       { key: "scholar", label: "Scholar" },
+      /* Recorded by the VPAA office per term (Student Status Records). */
+      { key: "scholarship", label: "Scholarship", liveOnly: true },
+      { key: "workingStudent", label: "Working Student", liveOnly: true },
+      { key: "enrollmentStatus", label: "Enrollment Status", liveOnly: true },
+      { key: "firstGen", label: "First-generation Student", liveOnly: true },
       { key: "pwd", label: "PWD" },
       { key: "indigenous", label: "Indigenous Person (IP)" },
       { key: "civilStatus", label: "Civil Status", pii: "full" },

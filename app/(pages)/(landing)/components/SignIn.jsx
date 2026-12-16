@@ -101,6 +101,11 @@ export default function LoginForm({ redirect, compact = false }) {
         return;
       }
 
+      if (role === "vpaa") {
+        router.push("/vpaa/dashboard");
+        return;
+      }
+
       if (role === "gad focal person" || role === "gad coordinator") {
         console.log("Focal detected, redirecting to /events-dashboard");
         router.push("/events-dashboard");

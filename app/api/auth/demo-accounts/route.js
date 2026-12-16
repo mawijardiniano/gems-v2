@@ -56,6 +56,7 @@ export async function GET() {
     { label: "Planning Director", ...shared(process.env.NEXT_PUBLIC_PLANNINGDIRECTOR_USERNAME) },
     { label: "SUC President", ...shared(process.env.NEXT_PUBLIC_PRESIDENT_USERNAME) },
     { label: "ICTU Director", ...shared(process.env.NEXT_PUBLIC_ICTUDIRECTOR_USERNAME) },
+    { label: "VPAA", ...shared(process.env.NEXT_PUBLIC_VPAA_USERNAME) },
     { label: "Student", ...shared(process.env.NEXT_PUBLIC_STUDENT_USERNAME) },
   ];
 

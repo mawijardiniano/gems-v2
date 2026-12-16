@@ -96,6 +96,9 @@ const COUNTERPARTS = {
   "gadData.pwd_type": "pwd_type",
   "gadData.socioEconomicStatus": "socioEconomicStatus",
   "gadData.headOfHousehold": "headOfHousehold",
+  /* VPAA fields: vault-only from the start, so nothing to strip. */
+  "gadData.isSoloParent": "isSoloParent",
+  "gadData.num_dependents": "num_dependents",
   "contact.email": "email",
   "contact.mobileNumber": "mobileNumber",
   "contact.permanentAddress": "permanentAddress",

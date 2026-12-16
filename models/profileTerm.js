@@ -43,6 +43,12 @@ profileTermSchema.index(
 );
 
 profileTermSchema.index({ school_year: 1, semester: 1 });
+/* The VPAA Student Status Records list: one term's students, by student ID. */
+profileTermSchema.index({
+  school_year: 1,
+  semester: 1,
+  "affiliation.academic_information.student_id": 1,
+});
 
 const ProfileTerm =
   mongoose.models.ProfileTerm ||

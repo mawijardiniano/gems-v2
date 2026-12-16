@@ -19,6 +19,7 @@ const ROLE_ORDER = [
   "president",
   "planning-director",
   "ictu-director",
+  "vpaa",
 ];
 
 export default function BreadcrumbsPreview() {
