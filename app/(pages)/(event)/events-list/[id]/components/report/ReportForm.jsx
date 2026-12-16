@@ -4,18 +4,19 @@ import FileThumb from "./FileThumb";
 import {
   FiAlertCircle,
   FiCheckCircle,
-  FiFileText,
   FiLoader,
   FiPaperclip,
   FiUpload,
   FiX,
 } from "react-icons/fi";
 import { FaMagic } from "react-icons/fa";
-import { EMPTY_FILES } from "../../hooks/useAccomplishmentReport";
 import Button from "@/components/ui/Button";
 
-/* The report form: narrative (with AI draft), required files, photos and attachments. */
-export default function ReportForm({ report }) {
+/* The report form: narrative (with AI draft), required files, photos and attachments.
+   Shown inside a dialog (ReportTab), which supplies the title, so the card
+   frame and heading are left out. `onCancel` discards the draft: ReportTab
+   rolls back this session's uploads and closes the dialog. */
+export default function ReportForm({ report, onCancel }) {
   const {
     handleSubmit,
     error,
@@ -35,32 +36,13 @@ export default function ReportForm({ report }) {
     handleOtherAttachmentsUpload,
     removeOtherAttachment,
     isEditing,
-    setIsEditing,
-    setFiles,
-    setError,
     submitting,
     isUploading,
   } = report;
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-xl border border-line-subtle bg-white p-6 shadow-sm space-y-8"
-      >
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary-50 text-secondary-600">
-            <FiFileText size={18} />
-          </div>
-          <div>
-            <h3 className="text-lg font-semibold text-fg">
-              Post-Activity Report
-            </h3>
-            <p className="mt-0.5 text-sm text-fg-muted">
-              Submit the official report for this event
-            </p>
-          </div>
-        </div>
+      <form onSubmit={handleSubmit} className="space-y-8">
 
         {error && (
           <div className="rounded-xl border border-danger-border bg-danger-subtle p-4 text-sm text-danger flex items-center gap-3">
@@ -257,17 +239,11 @@ export default function ReportForm({ report }) {
         </div>
 
         <div className="flex gap-3 justify-end pt-5 border-t border-line-subtle">
-          {isEditing && (
+          {onCancel && (
             <Button
               type="button"
-              onClick={async () => {
-                await fileLifecycle.rollback();
-                fileLifecycle.resetSession();
-                setIsEditing(false);
-                setForm({ narrative: "" });
-                setFiles(EMPTY_FILES);
-                setError("");
-              }}
+              onClick={onCancel}
+              disabled={submitting}
               variant="secondary"
               className="!rounded-lg"
             >

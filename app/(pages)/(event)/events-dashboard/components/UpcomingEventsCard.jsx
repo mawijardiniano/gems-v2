@@ -13,7 +13,7 @@ import { APP_TIME_ZONE, appParts } from "@/data/lib/appTime";
 import Button from "@/components/ui/Button";
 
 /* The next upcoming events. */
-export default function UpcomingEventsCard({ dashboard }) {
+export default function UpcomingEventsCard({ dashboard, onCreateEvent }) {
   const router = useRouter();
   const {
     upcomingEvents,
@@ -72,7 +72,9 @@ export default function UpcomingEventsCard({ dashboard }) {
             action={
               <Button
                 variant="primary"
-                onClick={() => router.push("/create")}
+                onClick={() =>
+                  onCreateEvent ? onCreateEvent() : router.push("/create")
+                }
               >
                 <Activity className="h-3.5 w-3.5" />
                 Create Event

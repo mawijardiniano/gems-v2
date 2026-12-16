@@ -4,6 +4,7 @@ import { saveErrorMessage, toastDuration } from "../../components/saveError";
 
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 import {
   FaSave,
   FaTimes,
@@ -44,7 +45,7 @@ function DetailCard({ icon, label, value, color }) {
 function Toast({ message, type, visible }) {
   if (!visible) return null;
   return (
-    <div className="fixed bottom-6 right-6 z-50 animate-slide-up">
+    <div className="fixed bottom-6 right-6 z-[60] animate-slide-up">
       <div className={`flex items-center gap-3 px-6 py-4 rounded-xl shadow-lg border ${
         type === "success"
           ? "bg-success-subtle border-success-border text-success"
@@ -218,6 +219,12 @@ export default function ContactInformationContent({ profile }) {
     }
   };
 
+  /* Closing the edit dialog (Cancel, X, Escape) drops unsaved changes. */
+  const cancelEdit = () => {
+    if (originalData) setFormData(originalData);
+    setIsEditing(false);
+  };
+
   const renderAddressSelect = (which, addr) => {
     const regions = allData.regions;
     const provinces = addr.region.code
@@ -291,11 +298,14 @@ export default function ContactInformationContent({ profile }) {
     );
   };
 
+  /* The page shows the saved values; edits live only in the dialog
+     until they are saved. */
+  const shown = isEditing && originalData ? originalData : formData;
   const contactCards = [
-    { icon: <FaEnvelope />, label: "Email Address", value: formData.email, color: "bg-secondary-50 text-secondary-600" },
-    { icon: <FaPhone />, label: "Mobile Number", value: formData.mobileNumber, color: "bg-success-subtle text-success" },
-    { icon: <FaHome />, label: "Permanent Address", value: getAddressSummary(formData.permanentAddress), color: "bg-secondary-50 text-secondary-600" },
-    { icon: <FaMapMarkerAlt />, label: "Current Address", value: getAddressSummary(formData.currentAddress), color: "bg-secondary-50 text-secondary-600" },
+    { icon: <FaEnvelope />, label: "Email Address", value: shown.email, color: "bg-secondary-50 text-secondary-600" },
+    { icon: <FaPhone />, label: "Mobile Number", value: shown.mobileNumber, color: "bg-success-subtle text-success" },
+    { icon: <FaHome />, label: "Permanent Address", value: getAddressSummary(shown.permanentAddress), color: "bg-secondary-50 text-secondary-600" },
+    { icon: <FaMapMarkerAlt />, label: "Current Address", value: getAddressSummary(shown.currentAddress), color: "bg-secondary-50 text-secondary-600" },
   ];
 
   return (
@@ -308,162 +318,137 @@ export default function ContactInformationContent({ profile }) {
             <p className="text-sm text-fg-muted mt-1">Manage your email, phone number, and addresses</p>
           </div>
           <div className="flex items-center gap-3">
-            {isEditing && (
-              <Button onClick={handleSave} disabled={isUpdating}>
-                <FaSave className="text-xs" />
-                {isUpdating ? "Saving..." : "Save Changes"}
-              </Button>
-            )}
             <button
-              onClick={() => {
-                if (isEditing && originalData) setFormData(originalData);
-                setIsEditing(!isEditing);
-              }}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border transition ${
-                isEditing
-                  ? "bg-white border-line text-fg-4 hover:bg-subtle"
-                  : "bg-secondary-50 border-secondary-200 text-secondary-700 hover:bg-secondary-100 hover:border-secondary-300"
-              }`}
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border transition bg-secondary-50 border-secondary-200 text-secondary-700 hover:bg-secondary-100 hover:border-secondary-300"
             >
-              {isEditing ? (
-                <><FaTimes className="text-xs" /> Cancel</>
-              ) : (
-                <><FaEdit className="text-xs" /> Edit</>
-              )}
+              <FaEdit className="text-xs" /> Edit
             </button>
           </div>
         </div>
       </div>
 
       {/* View Mode */}
-      {!isEditing && (
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-5">
-            <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-              <FaIdCard />
-            </div>
-            <h2 className="text-lg font-semibold text-fg">Contact Details</h2>
+      <div className="mb-8">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
+            <FaIdCard />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {contactCards.map((card, i) => (
-              <DetailCard key={i} {...card} />
-            ))}
-          </div>
+          <h2 className="text-lg font-semibold text-fg">Contact Details</h2>
         </div>
-      )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {contactCards.map((card, i) => (
+            <DetailCard key={i} {...card} />
+          ))}
+        </div>
+      </div>
 
-      {/* Edit Mode */}
-      {isEditing && (
-        <>
+      {/* Edit dialog */}
+      <Modal
+        open={isEditing}
+        onClose={cancelEdit}
+        busy={isUpdating}
+        size="lg"
+        title="Edit Contact Information"
+        description="Your email, phone number, and addresses"
+        footer={
+          <>
+            <Button variant="secondary" onClick={cancelEdit} disabled={isUpdating}>
+              <FaTimes className="text-xs" /> Cancel
+            </Button>
+            <Button onClick={handleSave} disabled={isUpdating}>
+              <FaSave className="text-xs" />
+              {isUpdating ? "Saving..." : "Save Changes"}
+            </Button>
+          </>
+        }
+      >
+        <div className="max-h-[65vh] overflow-y-auto -mx-6 px-6 py-1">
           {/* Contact Info */}
-          <div className="bg-white rounded-xl border border-line-subtle shadow-sm overflow-hidden mb-8">
-            <div className="px-8 py-5 border-b border-line-faint">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-                  <FaEnvelope />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-fg">Contact Details</h2>
-                  <p className="text-xs text-fg-muted mt-0.5">Your email and phone number</p>
-                </div>
+          <section className="mb-6 last:mb-0">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-fg">Contact Details</h3>
+                <p className="text-xs text-fg-muted mt-0.5">Your email and phone number</p>
               </div>
             </div>
-            <div className="px-8 py-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Email Address <span className="text-red-400">*</span></label>
-                  <input
-                    type="email"
-                    className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300 transition"
-                    value={formData.email}
-                    onChange={(e) => handleChange("email", e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Mobile Number <span className="text-red-400">*</span></label>
-                  {/* type="tel", not "number": a number input dropped the
-                      leading 0 of 09XXXXXXXXX. */}
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    maxLength={16}
-                    placeholder="09XXXXXXXXX"
-                    className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300 transition"
-                    value={formData.mobileNumber}
-                    onChange={(e) => handleChange("mobileNumber", e.target.value)}
-                  />
-                </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Email Address <span className="text-red-400">*</span></label>
+                <input
+                  type="email"
+                  className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300 transition"
+                  value={formData.email}
+                  onChange={(e) => handleChange("email", e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Mobile Number <span className="text-red-400">*</span></label>
+                {/* type="tel", not "number": a number input dropped the
+                    leading 0 of 09XXXXXXXXX. */}
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={16}
+                  placeholder="09XXXXXXXXX"
+                  className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300 transition"
+                  value={formData.mobileNumber}
+                  onChange={(e) => handleChange("mobileNumber", e.target.value)}
+                />
               </div>
             </div>
-          </div>
-
+          </section>
           {/* Permanent Address */}
-          <div className="bg-white rounded-xl border border-line-subtle shadow-sm overflow-hidden mb-8">
-            <div className="px-8 py-5 border-b border-line-faint">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-                  <FaHome />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-fg">Permanent Address</h2>
-                  <p className="text-xs text-fg-muted mt-0.5">Your permanent/home address</p>
-                </div>
+          <section className="mb-6 last:mb-0">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-fg">Permanent Address</h3>
+                <p className="text-xs text-fg-muted mt-0.5">Your permanent/home address</p>
               </div>
             </div>
-            <div className="px-8 py-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {renderAddressSelect("permanentAddress", formData.permanentAddress)}
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {renderAddressSelect("permanentAddress", formData.permanentAddress)}
             </div>
-          </div>
-
+          </section>
           {/* Current Address */}
-          <div className="bg-white rounded-xl border border-line-subtle shadow-sm overflow-hidden mb-8">
-            <div className="px-8 py-5 border-b border-line-faint">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-                    <FaMapMarkerAlt />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-semibold text-fg">Current Address</h2>
-                    <p className="text-xs text-fg-muted mt-0.5">Your current residence</p>
-                  </div>
-                </div>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  {/* Checked whenever the two addresses match, so it shows
-                      the saved state and unticks itself if either changes. */}
-                  <input
-                    type="checkbox"
-                    className="w-4 h-4 rounded border-line-strong text-secondary-600 focus:ring-secondary-500"
-                    checked={sameAddress(formData.permanentAddress, formData.currentAddress)}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        setFormData((prev) => ({
-                          ...prev,
-                          currentAddress: { ...prev.permanentAddress },
-                        }));
-                      } else {
-                        setFormData((prev) => ({
-                          ...prev,
-                          currentAddress: { ...emptyAddress },
-                        }));
-                      }
-                    }}
-                  />
-                  <span className="text-xs font-medium text-fg-4">Same as Permanent</span>
-                </label>
+          <section className="mb-6 last:mb-0">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-fg">Current Address</h3>
+                <p className="text-xs text-fg-muted mt-0.5">Your current residence</p>
               </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                {/* Checked whenever the two addresses match, so it shows
+                    the saved state and unticks itself if either changes. */}
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 rounded border-line-strong text-secondary-600 focus:ring-secondary-500"
+                  checked={sameAddress(formData.permanentAddress, formData.currentAddress)}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setFormData((prev) => ({
+                        ...prev,
+                        currentAddress: { ...prev.permanentAddress },
+                      }));
+                    } else {
+                      setFormData((prev) => ({
+                        ...prev,
+                        currentAddress: { ...emptyAddress },
+                      }));
+                    }
+                  }}
+                />
+                <span className="text-xs font-medium text-fg-4">Same as Permanent</span>
+              </label>
             </div>
-            <div className="px-8 py-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {renderAddressSelect("currentAddress", formData.currentAddress)}
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {renderAddressSelect("currentAddress", formData.currentAddress)}
             </div>
-          </div>
-        </>
-      )}
+          </section>
+        </div>
+      </Modal>
 
       <Toast message={toast.message} type={toast.type} visible={toast.visible} />
     </div>

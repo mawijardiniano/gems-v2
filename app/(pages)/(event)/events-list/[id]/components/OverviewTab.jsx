@@ -8,9 +8,11 @@ import EventEditForm from "./overview/EventEditForm";
 import AttendanceQrCard from "./overview/AttendanceQrCard";
 import EventDangerZone from "./overview/EventDangerZone";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 
-/* The Overview tab: check-in banner, the Event Details card (read-only view or
-   edit form), the attendance QR, and the cancel/delete controls. Each section
+/* The Overview tab: check-in banner, the Event Details card (read-only view;
+   Edit opens the edit form in a dialog), the attendance QR, and the
+   cancel/delete controls. Each section
    lives in ./overview; this component owns only the edit toggle and resetting
    the form, which both the header button and the form's Cancel use. */
 export default function OverviewTab({
@@ -127,27 +129,42 @@ export default function OverviewTab({
           </div>
           {canEdit && (
           <Button
-            variant={isEditing ? "secondary" : "primary"}
+            variant="primary"
             className="!py-2 !px-4 !rounded-lg !text-xs shrink-0"
-            onClick={async () => {
-              if (isEditing) {
-                await handleCancelEdit();
-              } else {
-                /* Start from the saved event every time (with the Dean
-                   route's GAD → Academic mapping): the first edit used to
-                   skip the mapping. */
-                resetEditData();
-                setIsEditing(true);
-              }
+            onClick={() => {
+              /* Start from the saved event every time (with the Dean
+                 route's GAD → Academic mapping): the first edit used to
+                 skip the mapping. */
+              resetEditData();
+              setIsEditing(true);
             }}
           >
             <FiEdit2 size={13} aria-hidden="true" />
-            {isEditing ? "Cancel" : "Edit"}
+            Edit
           </Button>
           )}
         </div>
 
-        {isEditing && canEdit ? (
+        <EventDetailsView
+          event={event}
+          attendedCount={attendedCount}
+          pendingGuestCount={pendingGuestCount}
+          formatRangeLines={formatRangeLines}
+        />
+      </div>
+
+      {/* Closing the dialog any way (X, Escape, backdrop, Cancel) does what
+          Cancel did: posters uploaded in this edit are rolled back. Saving
+          blocks closing until the request ends. */}
+      <Modal
+        open={Boolean(isEditing && canEdit)}
+        onClose={handleCancelEdit}
+        busy={saving}
+        size="xl"
+        title="Edit event details"
+        description={event.title || undefined}
+      >
+        <div className="-mx-6 -my-5 max-h-[70vh] overflow-y-auto px-6 py-5">
           <EventEditForm
             editData={editData}
             setEditData={setEditData}
@@ -159,15 +176,8 @@ export default function OverviewTab({
             onSave={handleSaveClick}
             posterFiles={posterFiles}
           />
-        ) : (
-          <EventDetailsView
-            event={event}
-            attendedCount={attendedCount}
-            pendingGuestCount={pendingGuestCount}
-            formatRangeLines={formatRangeLines}
-          />
-        )}
-      </div>
+        </div>
+      </Modal>
 
       <AttendanceQrCard
         attendanceUrl={attendanceUrl}

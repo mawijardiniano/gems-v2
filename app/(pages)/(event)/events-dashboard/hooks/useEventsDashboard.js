@@ -42,6 +42,10 @@ export function useEventsDashboard() {
   // gender hero cards read the synthetic profile dataset client-side, while
   // budget/completion stay on live GPB data. Each card carries a SAMPLE/LIVE tag.
   const [useSample, setUseSample] = useState(true);
+  /* Bumped after an event is created from the dashboard, so the events
+     and upcoming lists load again. */
+  const [eventsReloadKey, setEventsReloadKey] = useState(0);
+  const reloadEvents = () => setEventsReloadKey((k) => k + 1);
 
 
   const yearEvents = useMemo(() => {
@@ -241,7 +245,7 @@ export function useEventsDashboard() {
       }
     };
     load();
-  }, []);
+  }, [eventsReloadKey]);
 
   useEffect(() => {
     const load = async () => {
@@ -256,7 +260,7 @@ export function useEventsDashboard() {
       }
     };
     load();
-  }, []);
+  }, [eventsReloadKey]);
 
   useEffect(() => {
     if (!selectedYear) return;
@@ -320,6 +324,7 @@ export function useEventsDashboard() {
 
 
   return {
+    reloadEvents,
     events,
     setEvents,
     eventsLoading,

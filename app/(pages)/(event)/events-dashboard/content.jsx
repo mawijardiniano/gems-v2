@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SampleDataNotice, SampleToggle } from "../gender-statistics/components/SampleToggle";
 import { Activity, AlertCircle, CalendarDays } from "lucide-react";
@@ -13,12 +14,15 @@ import GpbOverviewCard from "./components/GpbOverviewCard";
 import UpcomingEventsCard from "./components/UpcomingEventsCard";
 import GaaBudgetTable from "./components/GaaBudgetTable";
 import Button from "@/components/ui/Button";
+import AddEventModal from "../components/AddEventModal";
 
 /* The events dashboard. Data and derived figures come from
    useEventsDashboard; each card is its own component. */
 export default function EventsDashboardContent() {
   const router = useRouter();
   const dashboard = useEventsDashboard();
+  /* Create Event opens the same dialog as Event Management. */
+  const [adding, setAdding] = useState(false);
   const {
     useSample,
     setUseSample,
@@ -72,13 +76,23 @@ export default function EventsDashboardContent() {
           </Button>
           <Button
             variant="primary"
-            onClick={() => router.push("/create")}
+            onClick={() => setAdding(true)}
           >
             <Activity className="h-4 w-4" />
             Create Event
           </Button>
         </div>
       </div>
+
+      {adding && (
+        <AddEventModal
+          onClose={() => setAdding(false)}
+          onCreated={() => {
+            setAdding(false);
+            dashboard.reloadEvents();
+          }}
+        />
+      )}
 
       {eventsError && (
         <div className="flex items-center gap-3 p-4 rounded-xl border border-danger-border bg-danger-subtle text-danger text-sm animate-slide-up">
@@ -116,7 +130,10 @@ export default function EventsDashboardContent() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-        <UpcomingEventsCard dashboard={dashboard} />
+        <UpcomingEventsCard
+          dashboard={dashboard}
+          onCreateEvent={() => setAdding(true)}
+        />
 
         <GaaBudgetTable dashboard={dashboard} />
       </div>

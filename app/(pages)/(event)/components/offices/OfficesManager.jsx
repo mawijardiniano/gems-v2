@@ -14,6 +14,7 @@ import {
   officeCountsWithAssigned,
 } from "@/data/lib/universityOffices";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 
 /**
  * The one place the university office list is edited.
@@ -122,6 +123,10 @@ export default function OfficesManager({
   onAdd,
   onDeactivate,
   onReactivate,
+  /* The last refused add (duplicate name, server error), shown inside the
+     Add Office dialog so it is not hidden behind the overlay. */
+  error = "",
+  onClearError,
 }) {
   const [draft, setDraft] = useState("");
   const [tab, setTab] = useState("all");
@@ -138,11 +143,20 @@ export default function OfficesManager({
     tab === "inactive" ? true : tab === "all" ? showInactive : false;
   const rows = filterOfficesByTab(offices, tab, { includeInactive: activeTab });
 
+  const [addOpen, setAddOpen] = useState(false);
+
+  const closeAdd = () => {
+    setAddOpen(false);
+    setDraft("");
+  };
+
+  /* The Add Office dialog closes only when the office was created; a refused
+     name keeps it open so the name can be corrected. */
   const submit = async (event) => {
     event.preventDefault();
     if (!onAdd || busy) return;
     const created = await onAdd(draft);
-    if (created) setDraft("");
+    if (created) closeAdd();
   };
 
   return (
@@ -172,28 +186,22 @@ export default function OfficesManager({
       </div>
 
       {canEdit ? (
-        <form
-          onSubmit={submit}
-          className="mt-4 flex flex-col gap-2 sm:flex-row"
-        >
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="e.g. OFFICE OF THE REGISTRAR"
-            aria-label="New office name"
-            className="flex-1 min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
-          />
-          <Button
-            variant="primary"
-            className="shrink-0"
-            type="submit"
-            disabled={busy || !draft.trim()}
-          >
-            <FaPlus className="h-3 w-3" />
-            {busy ? "Working..." : "Add Office"}
-          </Button>
-        </form>
+        onAdd && (
+          <div className="mt-4">
+            <Button
+              variant="primary"
+              type="button"
+              onClick={() => {
+                onClearError?.();
+                setAddOpen(true);
+              }}
+              disabled={busy}
+            >
+              <FaPlus className="h-3 w-3" />
+              Add Office
+            </Button>
+          </div>
+        )
       ) : (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-line-subtle bg-subtle px-3 py-2 text-xs text-fg-4">
           <FaLock className="mt-0.5 shrink-0 text-fg-muted" />
@@ -269,6 +277,52 @@ export default function OfficesManager({
         Offices are never deleted — past academic years, prints and reports keep
         referencing them.
       </p>
+
+      <Modal
+        open={addOpen}
+        onClose={closeAdd}
+        busy={busy}
+        title="Add Office"
+        description="It appears in the Office / Group picker on the University Officials page."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeAdd} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              form="add-office-form"
+              disabled={busy || !draft.trim()}
+            >
+              <FaPlus className="h-3 w-3" />
+              {busy ? "Working..." : "Add Office"}
+            </Button>
+          </>
+        }
+      >
+        <form id="add-office-form" onSubmit={submit}>
+          {error && (
+            <p role="alert" className="mb-3 rounded-lg border border-red-100 bg-danger-subtle px-3 py-2 text-xs text-danger">
+              {error}
+            </p>
+          )}
+          <label
+            htmlFor="new-office-name"
+            className="mb-1 block text-xs font-medium text-fg-4"
+          >
+            Office name
+          </label>
+          <input
+            id="new-office-name"
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="e.g. OFFICE OF THE REGISTRAR"
+            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
+          />
+        </form>
+      </Modal>
     </div>
   );
 }
