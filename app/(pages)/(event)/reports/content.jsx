@@ -20,45 +20,53 @@ import {
   isSampleQuickReport,
   sampleQuickReportSections,
 } from "./sampleGenderProfiles";
-import FieldMultiSelect from "./FieldMultiSelect";
-import ReportTablePreview from "./ReportTablePreview";
 import ReportSectionsPreview from "./ReportSectionsPreview";
-import {
-  PROFILE_POPULATIONS,
-  buildProfileTable,
-  defaultProfileFields,
-  normalizeProfileFields,
-  profileFieldsFor,
-  profileMode,
-} from "./profileReportFields";
-import {
-  downloadProfileReport,
-  baseProfileRecords,
-  profileReportRecords,
-  profileScopeSummary,
-} from "./profileReport";
-import {
-  PROFILE_FILTER_KINDS,
-  normalizeProfileFilters,
-  profileFilterOptions,
-  profileFilterSummary,
-} from "./profileFilters";
+import CustomReportBuilder from "./CustomReportBuilder";
 import Button from "@/components/ui/Button";
 
-const PROFILE_REPORT = "gender-profile";
-const FLAG_FILTER_FIELDS = Object.keys(PROFILE_FILTER_KINDS).filter(
-  (key) => PROFILE_FILTER_KINDS[key] === "flag",
-);
+/* Who the live sex-disaggregated report covers. */
+const POPULATIONS = [
+  { value: "both", label: "Students and Employees" },
+  { value: "students", label: "Students" },
+  { value: "employees", label: "Employees" },
+];
+
+/* Report categories, in the order the list shows them. */
+const REPORT_GROUPS = [
+  { key: "gad", label: "GAD Plan, Budget and Accomplishment" },
+  { key: "profile", label: "Gender Profiles" },
+  { key: "officials", label: "University Officials" },
+  { key: "gfps", label: "GAD Focal Point System" },
+  { key: "coordinators", label: "GAD Coordinators" },
+];
+const reportGroupOf = (value) => {
+  if (["gar", "gpb-matrix", "milestones", "projects-events"].includes(value))
+    return "gad";
+  if (value.startsWith("gfps-")) return "gfps";
+  if (value.startsWith("gad-coordinators")) return "coordinators";
+  if (
+    value.startsWith("officials-") ||
+    ["leadership-sex", "seat-history", "person-history"].includes(value)
+  )
+    return "officials";
+  return "profile";
+};
+/* `types` as [{ group, items }] in REPORT_GROUPS order, empty groups dropped. */
+const groupReports = (types) =>
+  REPORT_GROUPS.map((group) => ({
+    ...group,
+    items: types.filter((t) => reportGroupOf(t.value) === group.key),
+  })).filter((group) => group.items.length > 0);
+
+const TABS = [
+  { key: "standard", label: "Standard Reports" },
+  { key: "custom", label: "Custom Report Builder" },
+];
 
 const REPORT_TYPES = [
   {
     value: "gar",
     label: "GAD Accomplishment Report (GAR)",
-    mode: "download",
-  },
-  {
-    value: PROFILE_REPORT,
-    label: "Gender Profile Report (Masterlist / Breakdown) — Sample",
     mode: "download",
   },
   {
@@ -206,7 +214,6 @@ const LIVE_SEX_DISAGGREGATED = "sex-disaggregated";
 /* College-scoped (Dean) page: person-type reports only. The GAR, GPB matrix,
    milestones and projects/events reports are university-wide. */
 const SCOPED_REPORT_VALUES = [
-  PROFILE_REPORT,
   "students",
   "employees",
   "employees-position-level",
@@ -257,6 +264,7 @@ export default function ReportsContent({ scopeCollege = "" }) {
   const router = useRouter();
   const scoped = Boolean(scopeCollege);
   const reportTypes = scoped ? SCOPED_REPORT_TYPES : REPORT_TYPES;
+  const reportGroups = groupReports(reportTypes);
 
   const [years, setYears] = useState([]);
   const [year, setYear] = useState("");
@@ -266,33 +274,14 @@ export default function ReportsContent({ scopeCollege = "" }) {
   /* Semester for the student sample reports; "" keeps every term, matching the
      "All semesters" default. Employee reports have no semester history. */
   const [sampleSemester, setSampleSemester] = useState("");
-  const [reportType, setReportType] = useState(PROFILE_REPORT);
-  /* Gender Profile Report: who is covered, which fields it lists/groups by,
-     and which values to include (filters). */
+  const [tab, setTab] = useState("standard");
+  const [reportType, setReportType] = useState(scoped ? "students" : "gar");
+  /* Who the live sex-disaggregated report covers. */
   const [population, setPopulation] = useState("both");
-  const [profileFields, setProfileFields] = useState(
-    defaultProfileFields("both"),
-  );
-  const [profileFilters, setProfileFilters] = useState({});
-  const isProfile = reportType === PROFILE_REPORT;
   const isLive = reportType === LIVE_SEX_DISAGGREGATED;
-  const usesSample = isProfile || isSampleQuickReport(reportType);
+  const usesSample = isSampleQuickReport(reportType);
   /* Reports that need a GPB academic year (the database-backed ones). */
   const needsGpbYear = !usesSample && !isLive;
-  /* Option lists and counts follow the population, year and semester. When
-     scoped they only count the college's records, and the College filter is
-     dropped so it cannot be widened or changed. */
-  const profileFilterOptionsMemo = useMemo(() => {
-    if (!isProfile) return {};
-    const base = baseProfileRecords(population, {
-      schoolYear: sampleYear,
-      semester: population === "employees" ? "" : sampleSemester,
-      college: scopeCollege,
-    });
-    const options = profileFilterOptions(population, base);
-    if (scoped) delete options.college;
-    return options;
-  }, [isProfile, population, sampleYear, sampleSemester, scopeCollege, scoped]);
   const [quarter, setQuarter] = useState("");
   /* University Officials as of a Memo: the year's memos and the one picked
      ("" = the newest, which the API uses by default). */
@@ -316,8 +305,6 @@ export default function ReportsContent({ scopeCollege = "" }) {
   const [error, setError] = useState("");
   const [readiness, setReadiness] = useState(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
-  /* Table preview of the Gender Profile Report; null means closed. */
-  const [preview, setPreview] = useState(null);
   /* Section preview of a sample quick report; null means closed. */
   const [sectionPreview, setSectionPreview] = useState(null);
 
@@ -390,46 +377,6 @@ export default function ReportsContent({ scopeCollege = "" }) {
     if (!scoped) loadReadiness(year);
   }, [scoped, year, loadReadiness]);
 
-  /* Single source of truth for what the Gender Profile Report covers. Preview
-     and download both go through this so the two can never drift apart. */
-  const resolveProfileArgs = useCallback(() => {
-    const fields = normalizeProfileFields(population, profileFields);
-    const filters = {
-      schoolYear: sampleYear,
-      semester: population === "employees" ? "" : sampleSemester,
-    };
-    /* The scoped college always wins over anything in the picker state. */
-    const valueFilters = normalizeProfileFilters(
-      population,
-      scoped ? { ...profileFilters, college: [scopeCollege] } : profileFilters,
-    );
-    return { fields, filters, valueFilters };
-  }, [
-    population,
-    profileFields,
-    sampleYear,
-    sampleSemester,
-    profileFilters,
-    scoped,
-    scopeCollege,
-  ]);
-
-  /* Builds the same table the PDF prints, but as plain data — no jsPDF, so the
-     preview opens instantly and follows every filter change. */
-  const handlePreview = () => {
-    setError("");
-    const { fields, filters, valueFilters } = resolveProfileArgs();
-    if (!fields.length) {
-      setError("Select at least one report field.");
-      return;
-    }
-    const records = profileReportRecords(population, filters, valueFilters);
-    setPreview({
-      table: buildProfileTable({ population, fields, records }),
-      scope: profileScopeSummary(population, filters, records.length, valueFilters),
-    });
-  };
-
   /* Builds the sample quick report as section data, using the same filter
      resolution as the download path above (all-years reports ignore the year,
      employee reports ignore the semester) so preview and PDF agree. */
@@ -472,28 +419,6 @@ export default function ReportsContent({ scopeCollege = "" }) {
     setStatus("");
     setError("");
     try {
-      if (type === PROFILE_REPORT) {
-        const { fields, filters, valueFilters } = resolveProfileArgs();
-        if (!fields.length) {
-          setError("Select at least one report field.");
-          return;
-        }
-        await downloadProfileReport(population, filters, fields, valueFilters);
-        const popLabel = PROFILE_POPULATIONS.find(
-          (p) => p.value === population,
-        )?.label;
-        setStatus(
-          `Gender Profile ${
-            profileMode(fields) === "masterlist" ? "Masterlist" : "Breakdown"
-          } (${scoped ? `${scopeCollege}, ` : ""}${popLabel}${sampleYear ? `, AY ${sampleYear}` : ", all sample years"}${
-            profileFilterSummary(population, profileFilters)
-              ? `; ${profileFilterSummary(population, profileFilters)}`
-              : ""
-          }) generated from sample data — download started.`,
-        );
-        return;
-      }
-
       if (isSampleQuickReport(type)) {
         /* The comparative multi-year report always spans the whole sample
            window, so a year left selected for another report type is ignored. */
@@ -753,12 +678,12 @@ export default function ReportsContent({ scopeCollege = "" }) {
           <span className="h-10 w-10 rounded-xl bg-gradient-to-br from-secondary-700 to-secondary-500 flex items-center justify-center text-white shadow-lg shadow-secondary-200">
             <FaFileAlt size={18} />
           </span>
-          Generate Report
+          Reports
         </h1>
         <p className="text-fg-muted text-sm mt-1">
           {scoped
             ? "Gender profile reports for students and employees of your college."
-            : "Reports Module — select a report and check data readiness before generating."}
+            : "Download a standard report, or build your own with only the data you need."}
         </p>
         {scoped && (
           <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-secondary-200 bg-secondary-50 px-3 py-1 text-xs font-medium text-secondary-700">
@@ -768,6 +693,33 @@ export default function ReportsContent({ scopeCollege = "" }) {
         )}
       </div>
 
+      <div
+        className="flex gap-2 border-b border-line overflow-x-auto"
+        role="tablist"
+        aria-label="Report sections"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`whitespace-nowrap px-4 py-2.5 -mb-px border-b-2 text-sm font-medium transition duration-200 ${
+              tab === t.key
+                ? "border-secondary-600 text-secondary-700"
+                : "border-transparent text-fg-muted hover:text-fg-2 hover:border-line-strong"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "custom" ? (
+        <CustomReportBuilder scopeCollege={scopeCollege} />
+      ) : (
+      <>
       <div className="grid grid-cols-1 gap-5 items-start xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
 
         <div className="rounded-xl border border-line-subtle bg-white p-6 shadow-sm space-y-4 xl:col-span-2">
@@ -790,15 +742,19 @@ export default function ReportsContent({ scopeCollege = "" }) {
               }}
               className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-fg-3 hover:border-line-strong focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
             >
-              {reportTypes.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
+              {reportGroups.map((group) => (
+                <optgroup key={group.key} label={group.label}>
+                  {group.items.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
 
-          {(isProfile || isLive) && (
+          {isLive && (
               <div>
                 <label className="text-sm font-medium text-fg-3 mb-1 block">
                   Population
@@ -808,47 +764,15 @@ export default function ReportsContent({ scopeCollege = "" }) {
                   onChange={(e) => {
                     const next = e.target.value;
                     setPopulation(next);
-                    setProfileFields(defaultProfileFields(next));
-                    setProfileFilters({});
-                    /* Employees carry no semester history. */
-                    if (next === "employees") setSampleSemester("");
                   }}
                   className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-fg-3 hover:border-line-strong focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
                 >
-                  {PROFILE_POPULATIONS.map((p) => (
+                  {POPULATIONS.map((p) => (
                     <option key={p.value} value={p.value}>
                       {p.label}
                     </option>
                   ))}
                 </select>
-              </div>
-          )}
-
-          {isProfile && (
-              <div>
-                <label className="text-sm font-medium text-fg-3 mb-1 block">
-                  Report Fields
-                </label>
-                <FieldMultiSelect
-                  fields={profileFieldsFor(population)}
-                  value={profileFields}
-                  onChange={setProfileFields}
-                  filterOptions={profileFilterOptionsMemo}
-                  filters={profileFilters}
-                  flagFields={FLAG_FILTER_FIELDS}
-                  onFiltersChange={setProfileFilters}
-                />
-                <p className="text-xs text-fg-muted mt-1">
-                  Name selected → one row per person (masterlist). Name not
-                  selected → counts grouped by the selected fields, split by
-                  sex when Sex is selected. Use each field&apos;s Filter… to
-                  narrow by{" "}
-                  {scoped
-                    ? "Program or Department within your college"
-                    : "College / Office, Program or Department"}
-                  . To compare students against employees, run the report once
-                  per Population.
-                </p>
               </div>
           )}
 
@@ -924,10 +848,9 @@ export default function ReportsContent({ scopeCollege = "" }) {
 
           {/* Student sample reports can also pin a semester; the sample term
               history is the only dataset that carries one. */}
-          {((isProfile && population !== "employees") ||
-            (isSampleQuickReport(reportType) &&
-              !isSampleAllYearsReport(reportType) &&
-              SAMPLE_QUICK_REPORTS[reportType]?.source === "students")) && (
+          {isSampleQuickReport(reportType) &&
+            !isSampleAllYearsReport(reportType) &&
+            SAMPLE_QUICK_REPORTS[reportType]?.source === "students" && (
               <div>
                 <label className="text-sm font-medium text-fg-3 mb-1 block">
                   Semester
@@ -1102,17 +1025,6 @@ export default function ReportsContent({ scopeCollege = "" }) {
           )}
 
           <div className="flex flex-col gap-2 sm:flex-row">
-            {isProfile && (
-              <button
-                type="button"
-                onClick={handlePreview}
-                disabled={generating}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-secondary-200 bg-secondary-50 px-5 py-2.5 text-sm font-semibold text-secondary-700 transition-colors hover:bg-secondary-100 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-              >
-                <FaEye size={13} />
-                Preview
-              </button>
-            )}
             {isSampleQuickReport(reportType) && (
               <button
                 type="button"
@@ -1232,42 +1144,51 @@ export default function ReportsContent({ scopeCollege = "" }) {
               ? `One-click downloads for ${scopeCollege}; the sample-based reports are built in the browser from the sample datasets.`
               : "One-click downloads; the GAR opens the print preview workspace and the sample-based reports are built in the browser from the sample datasets."}
           </p>
-          <ul className="divide-y divide-line-subtle">
-            {reportTypes.map((t) => (
-              <li
-                key={t.value}
-                className="py-2.5 flex items-center justify-between gap-3"
-              >
-                <span className="text-sm text-fg-3 flex items-center gap-2 min-w-0">
-                  <FaFileAlt size={11} className="text-fg-muted shrink-0" />
-                  <span className="truncate">{t.label}</span>
-                </span>
-                <span className="flex items-center gap-1.5 shrink-0">
-                  {t.value === "gar" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        router.push(`/gad-ars${year ? `?year=${year}` : ""}`)
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-secondary-200 bg-secondary-50 px-3 py-1.5 text-xs font-medium text-secondary-700 hover:bg-secondary-100 transition-colors"
+          <div className="space-y-4">
+            {reportGroups.map((group) => (
+              <div key={group.key}>
+                <h4 className="text-2xs font-semibold uppercase tracking-wider text-fg-muted">
+                  {group.label}
+                </h4>
+                <ul className="divide-y divide-line-subtle">
+                  {group.items.map((t) => (
+                    <li
+                      key={t.value}
+                      className="py-2.5 flex items-center justify-between gap-3"
                     >
-                      <FaEye size={10} />
-                      Preview
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => downloadReport(t.value)}
-                    disabled={generating}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium text-fg-4 hover:bg-secondary-50 hover:border-secondary-200 hover:text-secondary-700 transition-colors disabled:opacity-50"
-                    title="Download report"
-                  >
-                    ⬇
-                  </button>
-                </span>
-              </li>
+                      <span className="text-sm text-fg-3 flex items-center gap-2 min-w-0">
+                        <FaFileAlt size={11} className="text-fg-muted shrink-0" />
+                        <span className="truncate">{t.label}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {t.value === "gar" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(`/gad-ars${year ? `?year=${year}` : ""}`)
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-secondary-200 bg-secondary-50 px-3 py-1.5 text-xs font-medium text-secondary-700 hover:bg-secondary-100 transition-colors"
+                          >
+                            <FaEye size={10} />
+                            Preview
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => downloadReport(t.value)}
+                          disabled={generating}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium text-fg-4 hover:bg-secondary-50 hover:border-secondary-200 hover:text-secondary-700 transition-colors disabled:opacity-50"
+                          title="Download report"
+                        >
+                          ⬇
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
           {!scoped && (
             <p className="text-xs text-fg-muted mt-3 flex items-start gap-1">
               <FaInfoCircle size={9} className="mt-0.5 shrink-0" />
@@ -1288,15 +1209,7 @@ export default function ReportsContent({ scopeCollege = "" }) {
           onDownload={() => downloadReport(sectionPreview.type)}
         />
       )}
-
-      {preview && (
-        <ReportTablePreview
-          table={preview.table}
-          scope={preview.scope}
-          downloading={generating}
-          onClose={() => setPreview(null)}
-          onDownload={() => downloadReport(PROFILE_REPORT)}
-        />
+      </>
       )}
     </div>
   );
