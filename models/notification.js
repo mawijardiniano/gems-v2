@@ -27,6 +27,11 @@ const NotificationSchema = new Schema(
            bell deep-links through metadata.event_id, because an event is not a
            Project. */
         "event_status_updated",
+        /* A student submitted Special Categories for validation (to the VPAA),
+           and the VPAA approved or rejected them (to the student). The bell
+           deep-links through metadata.link. */
+        "special_category_submitted",
+        "special_category_reviewed",
         "profile_missing_fields",
         "password_not_changed",
       ],

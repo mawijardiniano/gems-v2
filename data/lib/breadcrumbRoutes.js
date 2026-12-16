@@ -29,6 +29,7 @@ export const BREADCRUMB_ROUTE_PREVIEW = [
   { path: "/dashboard/employment", role: "dashboard" },
   { path: "/dashboard/gender-equity-data", role: "dashboard" },
   { path: "/dashboard/contact-information", role: "dashboard" },
+  { path: "/dashboard/special-categories", role: "dashboard" },
   { path: "/events", role: "dashboard" },
   { path: "/events/discover", role: "dashboard" },
   { path: "/events/discover/abc123", role: "dashboard" },
@@ -103,5 +104,6 @@ export const BREADCRUMB_ROUTE_PREVIEW = [
   /* ── (vpaa) ──────────────────────────────────────────────── */
   { path: "/vpaa/dashboard", role: "vpaa" },
   { path: "/vpaa/student-status", role: "vpaa" },
+  { path: "/vpaa/special-categories", role: "vpaa" },
   { path: "/vpaa/settings", role: "vpaa" },
 ];

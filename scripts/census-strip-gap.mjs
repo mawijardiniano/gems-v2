@@ -57,7 +57,7 @@ const PRIMITIVES = [
       "pwd_type", "socioEconomicStatus", "headOfHousehold",
       /* VPAA fields: vault-only from the start, never plaintext. Listed so
          the census stays a superset of PII_FIELDS. */
-      "isSoloParent", "num_dependents"].map(
+      "isSoloParent", "num_dependents", "isIndigent", "isChildOfSoloParent"].map(
     (k) => [`gadData.${k}`, k],
   ),
   ...["email", "mobileNumber", "permanentAddress", "currentAddress"].map(

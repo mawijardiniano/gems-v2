@@ -148,6 +148,59 @@ export async function GET(req, { params }) {
 const EDITABLE_SECTIONS = ["personal", "personal_information", "contact", "gadData"];
 const EDITABLE_AFFILIATION = ["academic_information", "employment_information"];
 
+/* Statuses the VPAA office records (app/api/vpaa). The person sees them on
+   their profile but cannot change them; only an Admin edit keeps them. */
+const VPAA_ACADEMIC_FIELDS = [
+  "isScholar",
+  "scholarship_name",
+  "isWorkingStudent",
+  "enrollment_status",
+  "isFirstGen",
+];
+const VPAA_GAD_FIELDS = [
+  "isSoloParent",
+  "num_dependents",
+  /* Special Categories, written only by a VPAA approval. */
+  "isIndigent",
+  "isChildOfSoloParent",
+];
+
+/* The vault write (extractPiiFromProfile) flattens personal, gadData and
+   contact into one bag, so a key is stripped from all three blocks: sent
+   under `personal` it would otherwise still reach the vault. */
+const PII_BLOCKS = ["personal", "gadData", "contact"];
+
+function stripPiiKeys(body, keys) {
+  for (const block of PII_BLOCKS) {
+    const section = body?.[block];
+    if (section && typeof section === "object") {
+      for (const key of keys) delete section[key];
+    }
+  }
+}
+
+function withoutVpaaFields(body) {
+  const academic = body?.affiliation?.academic_information;
+  if (academic && typeof academic === "object") {
+    for (const key of VPAA_ACADEMIC_FIELDS) delete academic[key];
+  }
+  stripPiiKeys(body, VPAA_GAD_FIELDS);
+  return body;
+}
+
+/* A student's PWD answer is declared in Special Categories and counts only
+   once the VPAA approves it (data/lib/specialCategoryService.js), so the
+   profile form cannot set it. Employees still edit it here. */
+const SPECIAL_CATEGORY_GAD_FIELDS = ["isPWD", "pwd_type"];
+
+function withoutStudentCategoryFields(body, profile) {
+  const isStudent =
+    profile?.affiliation?.person_type === "Student" ||
+    body?.affiliation?.person_type === "Student";
+  if (isStudent) stripPiiKeys(body, SPECIAL_CATEGORY_GAD_FIELDS);
+  return body;
+}
+
 function editableBody(body) {
   const out = {};
   for (const key of EDITABLE_SECTIONS) {
@@ -160,6 +213,14 @@ function editableBody(body) {
       if (Object.prototype.hasOwnProperty.call(aff, key)) kept[key] = aff[key];
     }
     if (Object.keys(kept).length) out.affiliation = kept;
+  }
+  /* The forms post the Current Status as `personal.currentStatus`, but the
+     schema keeps `affiliation.person_type` when the two disagree, so a change
+     sent only on the legacy path was silently undone on save. It is lifted
+     onto the affiliation block here, as the sign-up route does. */
+  const status = out.personal?.currentStatus;
+  if (status === "Student" || status === "Employee") {
+    out.affiliation = { ...(out.affiliation || {}), person_type: status };
   }
   return out;
 }
@@ -191,6 +252,7 @@ export async function PUT(req, { params }) {
   await connectDB();
   /* Never logged: the body is the person's personal data. */
   const body = editableBody(await req.json().catch(() => ({})));
+  if (user?.role !== "Admin") withoutVpaaFields(body);
   if (!Object.keys(body).length) {
     return NextResponse.json(
       { status: "error", message: "Nothing to save." },
@@ -205,6 +267,7 @@ export async function PUT(req, { params }) {
       { status: 404 },
     );
   }
+  if (user?.role !== "Admin") withoutStudentCategoryFields(body, profile);
 
   try {
     if (Object.prototype.hasOwnProperty.call(body, "personal_information")) {

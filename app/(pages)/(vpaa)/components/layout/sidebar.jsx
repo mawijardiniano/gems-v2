@@ -9,6 +9,7 @@ import {
   FaHome,
   FaCog,
   FaUserGraduate,
+  FaUserCheck,
 } from "react-icons/fa";
 import { FaArrowRightFromBracket } from "react-icons/fa6";
 import Link from "next/link";
@@ -46,6 +47,11 @@ export default function Sidebar({ open, setOpen }) {
       name: "Student Status Records",
       href: "/vpaa/student-status",
       icon: <FaUserGraduate size={16} />,
+    },
+    {
+      name: "Special Categories",
+      href: "/vpaa/special-categories",
+      icon: <FaUserCheck size={16} />,
     },
   ];
 

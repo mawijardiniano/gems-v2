@@ -123,6 +123,12 @@ export default function NotificationBell() {
       router.push(`/settings`);
       return;
     }
+
+    /* Special Categories: the VPAA queue or the student's own page. */
+    const link = item?.metadata?.link;
+    if (typeof link === "string" && link.startsWith("/") && !link.startsWith("//")) {
+      router.push(link);
+    }
   };
 
   useEffect(() => {

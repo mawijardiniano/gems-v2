@@ -701,6 +701,16 @@ export async function POST(req) {
       gadData: capitalizedBody.gadData,
       contact: capitalizedBody.contact,
     });
+    /* Recorded or validated by the VPAA office only (app/api/vpaa,
+       data/lib/specialCategoryService.js): never from the sign-up form. */
+    for (const key of ["isSoloParent", "num_dependents", "isIndigent", "isChildOfSoloParent"]) {
+      delete pii[key];
+    }
+    /* A student's PWD answer is validated too (Special Categories). */
+    if (affiliationPayload.person_type === "Student") {
+      delete pii.isPWD;
+      delete pii.pwd_type;
+    }
 
     const { patch } = await savePii({
       profileId: createdProfile._id,

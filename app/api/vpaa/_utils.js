@@ -3,6 +3,7 @@ import { connectDB } from "@/data/lib/db";
 import { requireRole } from "@/data/lib/auth";
 import { rateLimiters } from "@/data/lib/rateLimit";
 import { VpaaInputError, parseTerm } from "@/data/lib/vpaaStudents";
+import { SpecialCategoryInputError } from "@/data/lib/specialCategories";
 
 /* Shared by every /api/vpaa route: only the VPAA role may call them. */
 export const VPAA_ROLES = ["VPAA"];
@@ -27,7 +28,7 @@ export async function vpaaRoute(req, handler, { limiter = null } = {}) {
     const result = await handler({ user });
     return NextResponse.json(result);
   } catch (err) {
-    if (err instanceof VpaaInputError)
+    if (err instanceof VpaaInputError || err instanceof SpecialCategoryInputError)
       return NextResponse.json({ message: err.message }, { status: err.status });
     console.error("[vpaa]", err);
     return NextResponse.json(

@@ -38,6 +38,7 @@ export const BREADCRUMB_LABELS = {
   "/dashboard/employment": "Employment Information",
   "/dashboard/gender-equity-data": "GAD Data",
   "/dashboard/contact-information": "Contact Information",
+  "/dashboard/special-categories": "Special Categories",
   "/events": "Events",
   "/events/discover": "Discover Events",
   "/settings": "Settings",
@@ -102,6 +103,7 @@ export const BREADCRUMB_LABELS = {
   /* (vpaa) */
   "/vpaa/dashboard": "Dashboard",
   "/vpaa/student-status": "Student Status Records",
+  "/vpaa/special-categories": "Special Categories",
   "/vpaa/settings": "Settings",
 };
 

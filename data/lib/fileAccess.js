@@ -6,6 +6,7 @@ import ResearchExtensionProject from "@/models/researchExtensionProject";
 import GPB from "@/models/gpb";
 import GFPS from "@/models/gfps";
 import OrgIssuance from "@/models/orgIssuance";
+import SpecialCategoryDeclaration from "@/models/specialCategoryDeclaration";
 import { canViewEventReport, isEventOrganizer } from "@/data/lib/eventAccess";
 import { canViewProjectDetails } from "@/data/lib/projectAccess";
 import { canAccessGpb, EVENT_ROLE_PAGE_ACCESS } from "@/data/lib/roleAccess";
@@ -31,6 +32,7 @@ import { fileKeyKind, uploaderOfKey } from "@/data/lib/fileKeyKinds";
  * - knowledge resources: the knowledge-resource roles
  * - GFPS issuances: the roles that can open the GFPS page
  * - officials / coordinators memos: the roles that can open those pages
+ * - Special Categories documents: the student who declared, and the VPAA
  * - anything else (audit archives, unknown folders): Admin only
  *
  * A file nobody has saved onto a record yet (still in an open form) is
@@ -60,6 +62,8 @@ export async function canReadStoredFile(user, key) {
       return canReadOrgIssuance(user, key);
     case "attendance-hardcopy":
       return canReadAttendanceHardcopy(user, key);
+    case "special-category":
+      return canReadSpecialCategoryDoc(user, key);
     default:
       return false;
   }
@@ -91,6 +95,17 @@ async function canReadAttendanceHardcopy(user, key) {
     .lean();
   if (!event) return isUploader(user, key);
   return isEventOrganizer(user, event);
+}
+
+/* A Special Categories document (a PWD ID, a certificate of indigency) is
+   for the student who declared and the VPAA office that validates it. */
+async function canReadSpecialCategoryDoc(user, key) {
+  if (normalizeRole(user.role) === normalizeRole("VPAA")) return true;
+  const decl = await SpecialCategoryDeclaration.findOne({ "documents.key": key })
+    .select("user_id")
+    .lean();
+  if (!decl) return isUploader(user, key);
+  return String(decl.user_id) === String(user._id);
 }
 
 const PROJECT_KEY_QUERY = (key) => ({

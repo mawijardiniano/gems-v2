@@ -453,7 +453,9 @@ export const PII_FIELDS = {
     "num_dependents",
   ],
   dates: ["birthday"],
-  booleans: ["isPWD", "isIndigenousPerson", "isSoloParent"],
+  /* isIndigent, isChildOfSoloParent: Special Categories, written only when
+     the VPAA approves a declaration (data/lib/specialCategoryService.js). */
+  booleans: ["isPWD", "isIndigenousPerson", "isSoloParent", "isIndigent", "isChildOfSoloParent"],
 };
 
 export function isPiiField(key) {

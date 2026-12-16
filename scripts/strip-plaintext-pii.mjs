@@ -99,6 +99,9 @@ const COUNTERPARTS = {
   /* VPAA fields: vault-only from the start, so nothing to strip. */
   "gadData.isSoloParent": "isSoloParent",
   "gadData.num_dependents": "num_dependents",
+  /* Special Categories: vault-only too. */
+  "gadData.isIndigent": "isIndigent",
+  "gadData.isChildOfSoloParent": "isChildOfSoloParent",
   "contact.email": "email",
   "contact.mobileNumber": "mobileNumber",
   "contact.permanentAddress": "permanentAddress",

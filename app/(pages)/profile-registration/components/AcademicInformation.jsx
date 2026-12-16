@@ -151,7 +151,6 @@ export default function AcademicInformation() {
     "college",
     "course",
     "year_level",
-    "isScholar",
   ];
   const isNextDisabled = requiredFields.some(
     (field) => !academic?.[field] || academic[field].toString().trim() === "",
@@ -340,20 +339,6 @@ export default function AcademicInformation() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-fg-muted mb-1.5 uppercase tracking-wide">
-                Are you a scholar? <span className="text-red-400">*</span>
-              </label>
-              <select
-                className="w-full md:w-1/3 border border-line rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-400 transition bg-subtle hover:bg-white"
-                value={academic?.isScholar || ""}
-                onChange={(e) => update("isScholar", e.target.value)}
-              >
-                <option value="">Select</option>
-                <option>Yes</option>
-                <option>No</option>
-              </select>
-            </div>
           </div>
 
           <div className="px-8 py-4 bg-subtle border-t border-line-subtle flex justify-between">
