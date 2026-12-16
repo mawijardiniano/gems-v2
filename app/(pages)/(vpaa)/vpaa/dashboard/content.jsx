@@ -10,6 +10,7 @@ import {
   termLabel,
   useVpaaTerms,
 } from "../student-status/lib/vpaaShared";
+import SpecialCategoriesCard from "./SpecialCategoriesCard";
 
 /* VPAA Dashboard: how many students carry each status in a term, by college
    and by sex. Solo parent is a count only, never a list of people. */
@@ -252,6 +253,8 @@ export default function VpaaDashboard() {
           </p>
         </section>
       </div>
+
+      <SpecialCategoriesCard schoolYear={term ? parseTermKey(term).school_year : ""} />
 
       <p className="text-sm">
         <Link href="/vpaa/student-status" className="font-medium text-secondary-700 hover:underline">

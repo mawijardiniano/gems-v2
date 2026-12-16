@@ -53,9 +53,10 @@ export default function SubmitProfile() {
     if (!personal.birthday) errors.push("Birthday is required");
     if (!personal.bloodType) errors.push("Blood type is required");
     if (!gadData.sexAtBirth) errors.push("Sex at birth is required");
-    if (gadData.isPWD === undefined || gadData.isPWD === null)
+    const asksPwd = personal.currentStatus !== "Student";
+    if (asksPwd && (gadData.isPWD === undefined || gadData.isPWD === null))
       errors.push("PWD status is required");
-    if (gadData.isPWD === true && !gadData.pwd_type)
+    if (asksPwd && gadData.isPWD === true && !gadData.pwd_type)
       errors.push("PWD type is required when PWD is yes");
     if (gadData.isIndigenousPerson === undefined || gadData.isIndigenousPerson === null)
       errors.push("Indigenous person status is required");
@@ -70,7 +71,6 @@ export default function SubmitProfile() {
       if (!ai.college) errors.push("College is required");
       if (!ai.course) errors.push("Course is required");
       if (!ai.year_level) errors.push("Year level is required");
-      if (ai.isScholar === "") errors.push("Scholarship status is required");
     }
     if (personal.currentStatus === "Employee") {
       const ei = affiliation.employment_information || {};
@@ -255,7 +255,6 @@ export default function SubmitProfile() {
                 <Field label="College" value={affiliation.academic_information?.college} />
                 <Field label="Course" value={affiliation.academic_information?.course} />
                 <Field label="Year Level" value={affiliation.academic_information?.year_level} />
-                <Field label="Scholar" value={affiliation.academic_information?.isScholar === "Yes" ? "Yes" : "No"} />
               </SummaryCard>
             )}
 
@@ -271,8 +270,12 @@ export default function SubmitProfile() {
             <SummaryCard icon={<FaChartBar />} title="GAD Data">
               <Field label="Sex at Birth" value={gadData.sexAtBirth} />
               <Field label="Gender" value={gadData.gender_preference} />
-              <Field label="PWD" value={gadData.isPWD ? "Yes" : "No"} />
-              {gadData.isPWD && <Field label="PWD Type" value={gadData.pwd_type} />}
+              {personal.currentStatus !== "Student" && (
+                <>
+                  <Field label="PWD" value={gadData.isPWD ? "Yes" : "No"} />
+                  {gadData.isPWD && <Field label="PWD Type" value={gadData.pwd_type} />}
+                </>
+              )}
               <Field label="Indigenous" value={gadData.isIndigenousPerson ? "Yes" : "No"} />
               <Field label="Socio-economic" value={gadData.socioEconomicStatus} />
               <Field label="Head of Household" value={gadData.headOfHousehold} />

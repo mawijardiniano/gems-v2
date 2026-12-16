@@ -18,6 +18,10 @@ import {
   FaIdBadge,
   FaAward,
   FaSchool,
+  FaBriefcase,
+  FaClipboardCheck,
+  FaSeedling,
+  FaLock,
 } from "react-icons/fa";
 
 // College -> valid programs. Course options are derived from this map
@@ -92,7 +96,6 @@ const CAMPUS = ["Boac", "Sta. Cruz"];
 const YEAR_LEVELS = [
   "1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year",
 ];
-const SCHOLAR_STATUS = ["Yes", "No"];
 
 function DetailCard({ icon, label, value, color }) {
   return (
@@ -193,10 +196,10 @@ export default function AcademicContent() {
     setFormData((p) => ({ ...p, college: value, course: "" }));
 
   const handleSave = async () => {
-    const required = [formData.student_id, formData.campus, formData.college, formData.course, formData.year_level, formData.isScholar];
+    const required = [formData.student_id, formData.campus, formData.college, formData.course, formData.year_level];
 
     if (required.some((v) => !v)) {
-      showToast("Student ID, Campus, College, Course, Year Level, and Scholarship status are required.", "failure");
+      showToast("Student ID, Campus, College, Course, and Year Level are required.", "failure");
       return;
     }
 
@@ -204,7 +207,10 @@ export default function AcademicContent() {
       const profileId = profile?._id;
       if (!profileId) throw new Error("Profile ID not found");
       setIsUpdating(true);
-      const payload = { affiliation: { academic_information: formData } };
+      /* Scholar status belongs to the VPAA office (see VPAA_FIELDS), so the
+         student's save sends only the fields this form edits. */
+      const { isScholar: _vpaaOwned, ...editable } = formData;
+      const payload = { affiliation: { academic_information: editable } };
       const res = await fetch(`/api/profile/${profileId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -295,7 +301,25 @@ export default function AcademicContent() {
     { icon: <FaUniversity />, label: "College", value: shown.college, color: "bg-secondary-50 text-secondary-600" },
     { icon: <FaBookOpen />, label: "Course", value: shown.course, color: "bg-teal-50 text-teal-600" },
     { icon: <FaLayerGroup />, label: "Year Level", value: shown.year_level, color: "bg-secondary-50 text-secondary-600" },
-    { icon: <FaAward />, label: "Scholarship", value: shown.isScholar, color: "bg-primary-50 text-primary-600" },
+  ];
+
+  /* Recorded by the VPAA office for the current term; read-only here. Read
+     from the saved profile, never from the edit form. */
+  const saved = profile?.affiliation?.academic_information || {};
+  const recorded = (v) => v || "Not recorded";
+  const vpaaCards = [
+    {
+      icon: <FaAward />,
+      label: "Scholar",
+      value:
+        saved.isScholar === "Yes" && saved.scholarship_name
+          ? `Yes · ${saved.scholarship_name}`
+          : recorded(saved.isScholar),
+      color: "bg-primary-50 text-primary-600",
+    },
+    { icon: <FaBriefcase />, label: "Working Student", value: recorded(saved.isWorkingStudent), color: "bg-secondary-50 text-secondary-600" },
+    { icon: <FaClipboardCheck />, label: "Enrollment Status", value: recorded(saved.enrollment_status), color: "bg-teal-50 text-teal-600" },
+    { icon: <FaSeedling />, label: "First-generation Student", value: recorded(saved.isFirstGen), color: "bg-success-subtle text-success" },
   ];
 
   const availableCourses = COLLEGE_TO_PROGRAMS[formData.college] || [];
@@ -331,6 +355,24 @@ export default function AcademicContent() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {academicCards.map((card, i) => (
+            <DetailCard key={i} {...card} />
+          ))}
+        </div>
+      </div>
+
+      {/* Statuses the VPAA office records; the student cannot edit them. */}
+      <div className="mb-8">
+        <div className="flex items-center gap-3 mb-2">
+          <div className="w-10 h-10 rounded-xl bg-primary-50 flex items-center justify-center text-primary-600">
+            <FaLock />
+          </div>
+          <h2 className="text-lg font-semibold text-fg">Recorded by the VPAA office</h2>
+        </div>
+        <p className="mb-5 text-sm text-fg-muted">
+          These are set by the Office of the VPAA for the current term. If one is wrong, contact the VPAA office.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {vpaaCards.map((card, i) => (
             <DetailCard key={i} {...card} />
           ))}
         </div>
@@ -411,17 +453,6 @@ export default function AcademicContent() {
               >
                 <option value="">Select Year Level</option>
                 {YEAR_LEVELS.map((y) => (<option key={y} value={y}>{y}</option>))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Scholarship Status <span className="text-red-400">*</span></label>
-              <select
-                className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300 transition"
-                value={formData.isScholar}
-                onChange={(e) => handleChange("isScholar", e.target.value)}
-              >
-                <option value="">Select Status</option>
-                {SCHOLAR_STATUS.map((s) => (<option key={s} value={s}>{s}</option>))}
               </select>
             </div>
           </div>

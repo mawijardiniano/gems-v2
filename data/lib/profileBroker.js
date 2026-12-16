@@ -114,6 +114,12 @@ export function revealProfilePii(pii = {}) {
       pwd_type: pii.pwd_type || null,
       isIndigenousPerson: pii.isIndigenousPerson ?? null,
       socioEconomicStatus: pii.socioEconomicStatus || null,
+      /* Recorded by the VPAA office (app/api/vpaa); read-only for the person. */
+      isSoloParent: pii.isSoloParent ?? null,
+      num_dependents: pii.num_dependents || null,
+      /* Special Categories, written when the VPAA approves a declaration. */
+      isIndigent: pii.isIndigent ?? null,
+      isChildOfSoloParent: pii.isChildOfSoloParent ?? null,
     },
     contact: {
       email: pii.email || null,

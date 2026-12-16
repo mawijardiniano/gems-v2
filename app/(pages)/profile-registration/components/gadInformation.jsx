@@ -13,6 +13,11 @@ import Button from "@/components/ui/Button";
 export default function GadInformation() {
   const dispatch = useDispatch();
   const gadData = useSelector((state) => state.profile.gadData);
+  /* A student declares PWD in Special Categories after sign-up, where the
+     VPAA office validates it; it is not asked here. */
+  const isStudent = useSelector(
+    (state) => state.profile.personal.currentStatus === "Student",
+  );
 
   const update = (field, value) => dispatch(setGadData({ field, value }));
 
@@ -20,11 +25,11 @@ export default function GadInformation() {
     "sexAtBirth",
     "gender_preference",
     "socioEconomicStatus",
-    "isPWD",
+    ...(isStudent ? [] : ["isPWD"]),
     "isIndigenousPerson",
     "headOfHousehold",
   ];
-  const isPwdTypeRequired = gadData.isPWD === true;
+  const isPwdTypeRequired = !isStudent && gadData.isPWD === true;
   const isNextDisabled =
     requiredFields.some(
       (field) =>
@@ -150,6 +155,7 @@ export default function GadInformation() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {!isStudent && (
               <div className="bg-subtle rounded-xl p-5 border border-line-subtle">
                 <div className="flex items-center gap-2 mb-3">
                   <FaWheelchair className="text-secondary-500" />
@@ -194,6 +200,7 @@ export default function GadInformation() {
                   </select>
                 )}
               </div>
+              )}
 
               <div className="bg-subtle rounded-xl p-5 border border-line-subtle">
                 <div className="flex items-center gap-2 mb-3">

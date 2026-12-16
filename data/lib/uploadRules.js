@@ -23,6 +23,8 @@ export const UPLOAD_FOLDER_RULES = {
   "org-issuance": [...PDF_EXTS, ".jpg", ".jpeg", ".png"],
   /* Scans or photos of an event's handwritten attendance sheet. */
   "event-attendance-hardcopy": [...PDF_EXTS, ".jpg", ".jpeg", ".png"],
+  /* Supporting documents for a student's Special Categories declaration. */
+  "special-category-docs": [...PDF_EXTS, ".jpg", ".jpeg", ".png"],
 };
 
 /** The server's per-file limit. */

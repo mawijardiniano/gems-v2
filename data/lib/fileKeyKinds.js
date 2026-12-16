@@ -15,6 +15,10 @@ export const GPB_SCAN_FOLDER = "status/scanned";
 export const GFPS_ISSUANCE_FOLDER = "gfps/issuance";
 /* Memos behind University Officials and GAD Coordinators (models/orgIssuance). */
 export const ORG_ISSUANCE_FOLDER = "org-issuance";
+/* Supporting documents on a student's Special Categories declaration
+   (models/specialCategoryDeclaration). Same value as DOC_FOLDER in
+   data/lib/specialCategories.js. */
+export const SPECIAL_CATEGORY_FOLDER = "special-category-docs";
 
 const FOLDER_KINDS = [
   [POSTER_FOLDER, "poster"],
@@ -26,6 +30,7 @@ const FOLDER_KINDS = [
   [GFPS_ISSUANCE_FOLDER, "gfps-issuance"],
   [ORG_ISSUANCE_FOLDER, "org-issuance"],
   [ATTENDANCE_HARDCOPY_FOLDER, "attendance-hardcopy"],
+  [SPECIAL_CATEGORY_FOLDER, "special-category"],
 ];
 
 const isSafeKey = (key) => {

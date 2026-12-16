@@ -10,6 +10,8 @@ import AccomplishmentReport from "@/models/accomplishment_report";
 import GPB from "@/models/gpb";
 import AcademicProject from "@/models/academicProject";
 import ResearchExtensionProject from "@/models/researchExtensionProject";
+import SpecialCategoryDeclaration from "@/models/specialCategoryDeclaration";
+import { SPECIAL_CATEGORY_FOLDER } from "@/data/lib/fileKeyKinds";
 import { isEventOrganizer } from "@/data/lib/eventAccess";
 import {
   MODULE_EDITOR_ROLES,
@@ -235,6 +237,26 @@ export async function DELETE(req) {
     const normalizedKey = String(key).replace(/\\/g, "/");
     if (!isSafeKey(normalizedKey)) {
       return Response.json({ error: "Invalid key" }, { status: 400 });
+    }
+
+    /* A document on a Special Categories declaration that is under review
+       or approved is the VPAA's evidence: not even its uploader may delete
+       it until the declaration is reopened. */
+    if (
+      normalizedKey.startsWith(`${SPECIAL_CATEGORY_FOLDER}/`) &&
+      !["Admin", "admin"].includes(user?.role)
+    ) {
+      await connectDB();
+      const locked = await SpecialCategoryDeclaration.exists({
+        "documents.key": normalizedKey,
+        status: { $in: ["submitted", "approved"] },
+      });
+      if (locked) {
+        return Response.json(
+          { error: "This document is on a declaration that is under review or approved." },
+          { status: 403 },
+        );
+      }
     }
 
     let allowed = isKeyOwnedByCaller(normalizedKey, user);

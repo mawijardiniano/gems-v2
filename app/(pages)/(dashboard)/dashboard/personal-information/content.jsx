@@ -149,7 +149,6 @@ const YEAR_LEVELS = [
   "5th Year",
   "6th Year",
 ];
-const SCHOLAR_STATUS = ["Yes", "No"];
 
 const OFFICES = [
   "Graduate School",
@@ -426,7 +425,6 @@ export default function PersonalInformationContent({ profile }) {
         academicData.college,
         academicData.course,
         academicData.year_level,
-        academicData.isScholar,
       ];
       if (aReq.some((v) => !v)) {
         showToast(
@@ -469,7 +467,11 @@ export default function PersonalInformationContent({ profile }) {
 
       if (isStudent || isEmployee) {
         payload.affiliation = {};
-        if (isStudent) payload.affiliation.academic_information = academicData;
+        if (isStudent) {
+          /* Scholar status belongs to the VPAA office; not sent from here. */
+          const { isScholar: _vpaaOwned, ...editable } = academicData;
+          payload.affiliation.academic_information = editable;
+        }
         if (isEmployee)
           payload.affiliation.employment_information = employmentData;
       }
@@ -968,18 +970,6 @@ export default function PersonalInformationContent({ profile }) {
                     academicData.year_level,
                     (e) => handleAcademicChange("year_level", e.target.value),
                     YEAR_LEVELS,
-                    "emerald",
-                  )}
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                    Scholarship Status
-                  </label>
-                  {renderSelect(
-                    "Scholarship",
-                    academicData.isScholar,
-                    (e) => handleAcademicChange("isScholar", e.target.value),
-                    SCHOLAR_STATUS,
                     "emerald",
                   )}
                 </div>

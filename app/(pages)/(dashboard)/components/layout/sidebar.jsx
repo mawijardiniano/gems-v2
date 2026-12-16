@@ -15,6 +15,7 @@ import {
   FaClipboardList,
   FaHome,
   FaPhoneAlt,
+  FaUserShield,
 } from "react-icons/fa";
 import {
   FaGraduationCap,
@@ -35,6 +36,7 @@ const SUB_ICONS = {
   "/dashboard/employment": <FaBriefcase />,
   "/dashboard/gender-equity-data": <FaVenusMars />,
   "/dashboard/contact-information": <FaPhoneAlt />,
+  "/dashboard/special-categories": <FaUserShield />,
   "/events/discover": <FaCompass />,
 };
 
@@ -44,6 +46,7 @@ const SUB_LABELS = {
   "/dashboard/employment": "Employment Information",
   "/dashboard/gender-equity-data": "GAD Data",
   "/dashboard/contact-information": "Contact Information",
+  "/dashboard/special-categories": "Special Categories",
   "/events/discover": "Discover Events",
 };
 
@@ -336,6 +339,9 @@ export default function Sidebar({ open, setOpen }) {
                     : []),
                   "/dashboard/gender-equity-data",
                   "/dashboard/contact-information",
+                  ...(personType === "Student"
+                    ? ["/dashboard/special-categories"]
+                    : []),
                 ].map((subPath) => {
                   const isActive = pathname === subPath;
                   return (
