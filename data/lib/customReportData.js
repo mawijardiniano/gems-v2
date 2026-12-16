@@ -178,6 +178,11 @@ async function loadStudents({ fields, filters, fullPii, college, valueFilters })
       program: acad.course || "",
       yearLevel: acad.year_level || "",
       scholar: yesNo(acad.isScholar),
+      scholarship: acad.isScholar === "Yes" ? acad.scholarship_name || "" : "",
+      workingStudent: yesNo(acad.isWorkingStudent),
+      enrollmentStatus: acad.enrollment_status || "",
+      /* Across terms: the profile holds it even on a term saved before it. */
+      firstGen: yesNo(acad.isFirstGen || profile.affiliation?.academic_information?.isFirstGen),
     };
     if (!matchesValueFilters("students", full, valueFilters)) continue;
     rows.push(pick(full, fields));

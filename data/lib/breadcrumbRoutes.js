@@ -99,4 +99,9 @@ export const BREADCRUMB_ROUTE_PREVIEW = [
   { path: "/ictu-director/integration", role: "ictu-director" },
   { path: "/ictu-director/manual-upload", role: "ictu-director" },
   { path: "/ictu-director/settings", role: "ictu-director" },
+
+  /* ── (vpaa) ──────────────────────────────────────────────── */
+  { path: "/vpaa/dashboard", role: "vpaa" },
+  { path: "/vpaa/student-status", role: "vpaa" },
+  { path: "/vpaa/settings", role: "vpaa" },
 ];

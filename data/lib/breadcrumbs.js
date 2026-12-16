@@ -98,6 +98,11 @@ export const BREADCRUMB_LABELS = {
   "/ictu-director/integration": "Data Integration",
   "/ictu-director/manual-upload": "Manual Upload",
   "/ictu-director/settings": "Settings",
+
+  /* (vpaa) */
+  "/vpaa/dashboard": "Dashboard",
+  "/vpaa/student-status": "Student Status Records",
+  "/vpaa/settings": "Settings",
 };
 
 /**
@@ -324,5 +329,6 @@ export const BREADCRUMB_HOMES = {
     label: "ICTU Director",
     href: "/ictu-director/dashboard",
   },
+  vpaa: { label: "VPAA", href: "/vpaa/dashboard" },
 };
 

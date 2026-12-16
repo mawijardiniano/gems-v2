@@ -39,6 +39,25 @@ const academicInformationSchema = new Schema(
     isScholar: {
       type: String,
     },
+    /* Recorded by the VPAA office (Student Status Records). Per term, like
+       isScholar; "" means not recorded. */
+    scholarship_name: {
+      type: String,
+      enum: ["", "CHED", "TES", "LGU", "Private", "Others"],
+    },
+    isWorkingStudent: {
+      type: String,
+      enum: ["", "Yes", "No"],
+    },
+    enrollment_status: {
+      type: String,
+      enum: ["", "Regular", "Irregular"],
+    },
+    /* Holds across terms: the VPAA sets it on the profile and on every term. */
+    isFirstGen: {
+      type: String,
+      enum: ["", "Yes", "No"],
+    },
   },
   { _id: false },
 );

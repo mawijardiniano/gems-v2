@@ -449,9 +449,11 @@ export const PII_FIELDS = {
     "mobileNumber",
     "permanentAddress",
     "currentAddress",
+    /* Recorded by the VPAA office; sensitive, so vaulted. */
+    "num_dependents",
   ],
   dates: ["birthday"],
-  booleans: ["isPWD", "isIndigenousPerson"],
+  booleans: ["isPWD", "isIndigenousPerson", "isSoloParent"],
 };
 
 export function isPiiField(key) {

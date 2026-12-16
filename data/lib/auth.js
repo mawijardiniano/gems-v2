@@ -97,6 +97,7 @@ export const STAFF_ROLES = [
   "Planning Director",
   "Dean",
   "Campus Director",
+  "VPAA",
 ];
 
 /* Roles whose reads are confined to their own college/office. */
