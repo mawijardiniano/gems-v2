@@ -25,6 +25,7 @@ import {
   inputClass,
 } from "./DetailFields";
 import ChangeHistoryModal from "./ChangeHistoryModal";
+import Modal from "@/components/ui/Modal";
 import GpbEditProjectModal from "../../../gpb/[year]/components/GpbEditProjectModal";
 import { useEditProject } from "../../../gpb/[year]/hooks/useProjectForms";
 import { normalizeGpbProject } from "../../../gpb/[year]/lib/projectForm";
@@ -176,77 +177,80 @@ function ScheduleSection({ project, canManage, onSaved }) {
   const set = (field) => (e) =>
     setDraft((d) => ({ ...d, [field]: e.target.value }));
 
+  /* Closing the dialog discards the draft; start() rebuilds it next time. */
+  const cancel = () => {
+    setEditing(false);
+    setError("");
+  };
+
   return (
     <section className={card}>
       <div className="flex items-center justify-between gap-2">
         <SectionTitle>Schedule &amp; Status</SectionTitle>
-        {canManage && !editing && (
+        {canManage && (
           <EditButton onClick={start}>
             {project.start_date || project.end_date ? "Update" : "Set Schedule"}
           </EditButton>
         )}
       </div>
-      {editing ? (
-        <div className="space-y-3">
-          {error && <ErrorNote>{error}</ErrorNote>}
-          <label className="block">
-            <FieldLabel className="mb-1">Start Date</FieldLabel>
-            <input
-              type="date"
-              value={draft.start_date}
-              onChange={set("start_date")}
-              className={inputClass}
-            />
-          </label>
-          <label className="block">
-            <FieldLabel className="mb-1">End Date</FieldLabel>
-            <input
-              type="date"
-              value={draft.end_date}
-              onChange={set("end_date")}
-              className={inputClass}
-            />
-          </label>
-          <label className="block">
-            <FieldLabel className="mb-1">Status</FieldLabel>
-            <select
-              value={draft.project_status}
-              onChange={set("project_status")}
-              className={inputClass}
-            >
-              {PROJECT_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {PROJECT_STATUS_META[s].label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <SaveCancel
-            saving={saving}
-            onSave={save}
-            onCancel={() => {
-              setEditing(false);
-              setError("");
-            }}
-          />
-        </div>
-      ) : (
-        <>
-          <DetailRow label="Start Date" value={formatDate(project.start_date)} />
-          <DetailRow label="End Date" value={formatDate(project.end_date)} />
-          <div>
-            <FieldLabel>Status</FieldLabel>
-            <span className="mt-0.5 inline-block">
-              <StatusPill meta={statusMeta} />
-            </span>
+      <Modal
+        open={editing && !!draft}
+        onClose={cancel}
+        busy={saving}
+        title="Schedule & Status"
+        footer={<SaveCancel saving={saving} onSave={save} onCancel={cancel} />}
+      >
+        {draft && (
+          <div className="space-y-3">
+            {error && <ErrorNote>{error}</ErrorNote>}
+            <label className="block">
+              <FieldLabel className="mb-1">Start Date</FieldLabel>
+              <input
+                type="date"
+                value={draft.start_date}
+                onChange={set("start_date")}
+                className={inputClass}
+              />
+            </label>
+            <label className="block">
+              <FieldLabel className="mb-1">End Date</FieldLabel>
+              <input
+                type="date"
+                value={draft.end_date}
+                onChange={set("end_date")}
+                className={inputClass}
+              />
+            </label>
+            <label className="block">
+              <FieldLabel className="mb-1">Status</FieldLabel>
+              <select
+                value={draft.project_status}
+                onChange={set("project_status")}
+                className={inputClass}
+              >
+                {PROJECT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {PROJECT_STATUS_META[s].label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-          {!canManage && (
-            <p className="text-xs text-fg-muted italic">
-              Only the project creator or a GAD Focal Person can set the schedule
-              and status.
-            </p>
-          )}
-        </>
+        )}
+      </Modal>
+      <DetailRow label="Start Date" value={formatDate(project.start_date)} />
+      <DetailRow label="End Date" value={formatDate(project.end_date)} />
+      <div>
+        <FieldLabel>Status</FieldLabel>
+        <span className="mt-0.5 inline-block">
+          <StatusPill meta={statusMeta} />
+        </span>
+      </div>
+      {!canManage && (
+        <p className="text-xs text-fg-muted italic">
+          Only the project creator or a GAD Focal Person can set the schedule
+          and status.
+        </p>
       )}
     </section>
   );
@@ -311,61 +315,64 @@ function ApprovalCard({ project, canManage, onSaved }) {
   const set = (field) => (e) =>
     setDraft((d) => ({ ...d, [field]: e.target.value }));
 
+  /* Closing the dialog discards the draft; start() rebuilds it next time. */
+  const cancel = () => {
+    setEditing(false);
+    setError("");
+  };
+
   return (
     <section className={card}>
       <div className="flex items-center justify-between gap-2">
         <SectionTitle>Approval</SectionTitle>
-        {canManage && !editing && (
+        {canManage && (
           <EditButton onClick={start}>
             {resolution || otherDetails ? "Update" : "Add Details"}
           </EditButton>
         )}
       </div>
-      {editing ? (
-        <div className="space-y-3">
-          {error && <ErrorNote>{error}</ErrorNote>}
-          <label className="block">
-            <FieldLabel className="mb-1">Approved Resolution #</FieldLabel>
-            <input
-              type="text"
-              value={draft.approved_resolution_no}
-              onChange={set("approved_resolution_no")}
-              placeholder="e.g. SP Res. No. 2026-045"
-              maxLength={APPROVAL_MAX_LENGTH}
-              className={inputClass}
-            />
-          </label>
-          <label className="block">
-            <FieldLabel className="mb-1">Other approval notes</FieldLabel>
-            <textarea
-              value={draft.other_details}
-              onChange={set("other_details")}
-              rows={3}
-              placeholder="Optional — any other approval details or information"
-              maxLength={APPROVAL_MAX_LENGTH}
-              className={`${inputClass} resize-none`}
-            />
-          </label>
-          <SaveCancel
-            saving={saving}
-            onSave={save}
-            onCancel={() => {
-              setEditing(false);
-              setError("");
-            }}
-          />
-        </div>
-      ) : (
-        <>
-          <DetailRow label="Approved Resolution #" value={resolution} />
-          <DetailRow label="Other approval notes" value={otherDetails} />
-          {!canManage && (
-            <p className="text-xs text-fg-muted italic">
-              Only the project creator or a GAD Focal Person can update the
-              approval details.
-            </p>
-          )}
-        </>
+      <Modal
+        open={editing && !!draft}
+        onClose={cancel}
+        busy={saving}
+        title="Approval"
+        footer={<SaveCancel saving={saving} onSave={save} onCancel={cancel} />}
+      >
+        {draft && (
+          <div className="space-y-3">
+            {error && <ErrorNote>{error}</ErrorNote>}
+            <label className="block">
+              <FieldLabel className="mb-1">Approved Resolution #</FieldLabel>
+              <input
+                type="text"
+                value={draft.approved_resolution_no}
+                onChange={set("approved_resolution_no")}
+                placeholder="e.g. SP Res. No. 2026-045"
+                maxLength={APPROVAL_MAX_LENGTH}
+                className={inputClass}
+              />
+            </label>
+            <label className="block">
+              <FieldLabel className="mb-1">Other approval notes</FieldLabel>
+              <textarea
+                value={draft.other_details}
+                onChange={set("other_details")}
+                rows={3}
+                placeholder="Optional — any other approval details or information"
+                maxLength={APPROVAL_MAX_LENGTH}
+                className={`${inputClass} resize-none`}
+              />
+            </label>
+          </div>
+        )}
+      </Modal>
+      <DetailRow label="Approved Resolution #" value={resolution} />
+      <DetailRow label="Other approval notes" value={otherDetails} />
+      {!canManage && (
+        <p className="text-xs text-fg-muted italic">
+          Only the project creator or a GAD Focal Person can update the
+          approval details.
+        </p>
       )}
     </section>
   );

@@ -4,6 +4,7 @@ import axios from "axios";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { socketMethods } from "@/utils/socket";
+import AddEventModal from "@/app/(pages)/(event)/components/AddEventModal";
 import {
   FaCalendar,
   FaLocationArrow,
@@ -89,6 +90,8 @@ export default function DeanProjectsContent() {
   const [error, setError] = useState("");
   const [activityType, setActivityType] = useState("");
   const [userId, setUserId] = useState(null);
+  /* Create Event opens the shared "Add event or activity" dialog. */
+  const [adding, setAdding] = useState(false);
 
   const activityTypes = ["Academic", "Administrative", "GAD", "Extension", "Research", "Students", "Others"];
 
@@ -217,13 +220,30 @@ export default function DeanProjectsContent() {
           </div>
 
           <button
-            onClick={() => router.push("/dean/projects/create")}
+            onClick={() => setAdding(true)}
             className="inline-flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white px-5 py-2.5 rounded-xl text-sm font-medium shadow-lg shadow-emerald-200 hover:shadow-xl hover:from-emerald-700 hover:to-teal-600 transition duration-200"
           >
             <FaPlus size={14} />
             Create Event
           </button>
         </div>
+
+        {adding && (
+          <AddEventModal
+            onClose={() => setAdding(false)}
+            onCreated={(created) => {
+              setAdding(false);
+              /* The socket may already have listed it. */
+              if (created?._id) {
+                setEvents((prev) =>
+                  prev.some((e) => e._id === created._id)
+                    ? prev
+                    : [created, ...prev],
+                );
+              }
+            }}
+          />
+        )}
 
         {/* Error */}
         {error && (

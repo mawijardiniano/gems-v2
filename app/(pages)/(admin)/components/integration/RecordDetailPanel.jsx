@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { fieldLabel } from "@/app/api/integration/_utils/fieldLabels";
+import Modal from "@/components/ui/Modal";
 import {
   EDIT_SECTIONS,
   buildEditedPayload,
@@ -131,7 +132,7 @@ export default function RecordDetailPanel({
         )}
       </span>
       <div className="flex items-center gap-2">
-        {canEdit && onSave && !editing && (
+        {canEdit && onSave && (
           <button
             type="button"
             onClick={() => setEditing(true)}
@@ -152,25 +153,33 @@ export default function RecordDetailPanel({
     </div>
   );
 
-  if (editing && canEdit && onSave) {
-    return (
-      <div className="space-y-3 text-xs">
-        {header}
-        <RecordEditForm
-          record={record}
-          saving={saving}
-          onCancel={() => setEditing(false)}
-          onSave={async (payload) => {
-            if (await onSave(payload)) setEditing(false);
-          }}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-3 text-xs">
       {header}
+
+      {/* The edit form opens in a dialog; the panel keeps showing the row.
+          Cancel discards the changes, and a successful save closes it. */}
+      {canEdit && onSave && (
+        <Modal
+          open={editing}
+          onClose={() => setEditing(false)}
+          title={`Edit row ${record.row_number}`}
+          busy={saving}
+          size="xl"
+        >
+          <div className="text-xs">
+            <RecordEditForm
+              key={record._id}
+              record={record}
+              saving={saving}
+              onCancel={() => setEditing(false)}
+              onSave={async (payload) => {
+                if (await onSave(payload)) setEditing(false);
+              }}
+            />
+          </div>
+        </Modal>
+      )}
 
       {record.duplicate_of && (
         <div className="bg-warning-subtle border border-warning-border rounded p-2 text-warning">

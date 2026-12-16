@@ -22,6 +22,7 @@ import {
 } from "@/data/lib/universityPositionsUi";
 import { useConfirm } from "@/components/ui/useConfirm";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 
 /**
  * The one place the university seat list ("positions") is edited.
@@ -35,7 +36,7 @@ import Button from "@/components/ui/Button";
  *
  * Following the OfficesManager contract exactly:
  *   - All rows (inactive included) are loaded; the tabs filter client-side.
- *   - Editing is one rename + move + order form per row, opened inline.
+ *   - Editing is one rename + move + order form per row, opened in a dialog.
  *   - Deactivating is refused by the API while terms reference the seat, so the
  *     handler runs the two-step confirm; the client never deletes.
  *   - Omit the handlers to render the read-only variant for other roles.
@@ -89,11 +90,11 @@ function SeatPill({ active }) {
 }
 
 /**
- * Inline edit form for one seat: rename, move between office columns, set the
+ * Edit dialog for one seat: rename, move between office columns, set the
  * order. Only rendered while the row is being edited, so the list stays
  * scannable.
  */
-function SeatEditForm({ seat, offices, busy, onCancel, onSave }) {
+function SeatEditForm({ seat, offices, busy, error, onCancel, onSave }) {
   const { confirm, confirmDialog } = useConfirm();
   const [name, setName] = useState(seat.name || "");
   const [header, setHeader] = useState(seat.header || "");
@@ -137,23 +138,55 @@ function SeatEditForm({ seat, offices, busy, onCancel, onSave }) {
     if (saved) onCancel();
   };
 
+  const formId = `seat-edit-${seat._id || "new"}`;
+
   return (
-    <>
-      <form onSubmit={submit} className="mt-2 flex flex-col gap-2 lg:flex-row">
-        <div className="grid flex-1 gap-2 sm:grid-cols-3">
+    <Modal
+      open
+      onClose={onCancel}
+      busy={busy}
+      size="lg"
+      title="Edit position"
+      description={seat.name}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel} disabled={busy}>
+            <FaTimes className="h-3 w-3" />
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} disabled={busy || !name.trim()}>
+            <FaCheckCircle className="h-3 w-3" />
+            {busy ? "Saving..." : "Save"}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} className="space-y-3">
+          {error && (
+            <p role="alert" className="rounded-lg border border-red-100 bg-danger-subtle px-3 py-2 text-xs text-danger">
+              {error}
+            </p>
+          )}
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-fg-4">
+            Position name
+          </span>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            aria-label="Position name"
             placeholder="e.g. Head, Student Affairs and Services"
-            className="min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
+            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
           />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-fg-4">
+            Office / group
+          </span>
           <select
             value={header}
             onChange={(e) => setHeader(e.target.value)}
-            aria-label="Office / group"
-            className="min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
+            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
           >
             {/*
               The seat's own header comes first: it can be missing from `offices`
@@ -170,36 +203,22 @@ function SeatEditForm({ seat, offices, busy, onCancel, onSave }) {
               </option>
             ))}
           </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-fg-4">
+            Order in column
+          </span>
           <input
             type="number"
             value={order}
             onChange={(e) => setOrder(e.target.value)}
-            aria-label="Sort order"
             placeholder="Order in column"
-            className="min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
+            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
           />
-        </div>
-        <div className="flex shrink-0 items-start gap-2">
-          <Button
-            type="submit"
-            disabled={busy || !name.trim()}
-            className="gap-1.5 rounded-lg px-3 py-2 text-xs"
-          >
-            <FaCheckCircle className="h-3 w-3" />
-            Save
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={onCancel}
-            className="gap-1.5 rounded-lg px-3 py-2 text-xs text-fg-4"
-          >
-            <FaTimes className="h-3 w-3" />
-            Cancel
-          </Button>
-        </div>
+        </label>
       </form>
       {confirmDialog}
-    </>
+    </Modal>
   );
 }
 
@@ -219,6 +238,8 @@ function SeatRow({
   onUpdate,
   onDeactivate,
   onReactivate,
+  error,
+  onClearError,
 }) {
   const [editing, setEditing] = useState(false);
   const active = seat.is_active !== false;
@@ -269,11 +290,14 @@ function SeatRow({
           </p>
         </div>
 
-        {canEdit && !editing && (
+        {canEdit && (
           <div className="flex shrink-0 flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                onClearError?.();
+                setEditing(true);
+              }}
               title="Rename, move or reorder this seat"
               className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium text-fg-4 transition hover:bg-subtle"
             >
@@ -313,6 +337,7 @@ function SeatRow({
           seat={seat}
           offices={offices}
           busy={busy}
+          error={error}
           onCancel={() => setEditing(false)}
           onSave={onUpdate}
         />
@@ -330,6 +355,10 @@ export default function PositionsManager({
   onUpdate,
   onDeactivate,
   onReactivate,
+  /* The last refused add or edit, shown inside the open dialog so it is not
+     hidden behind the overlay. */
+  error = "",
+  onClearError,
 }) {
   const [tab, setTab] = useState("all");
   /**
@@ -340,6 +369,13 @@ export default function PositionsManager({
   const [showInactive, setShowInactive] = useState(true);
   const [addHeader, setAddHeader] = useState("");
   const [addName, setAddName] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+
+  const closeAdd = () => {
+    setAddOpen(false);
+    setAddHeader("");
+    setAddName("");
+  };
   /**
    * Accordion state: the office columns whose seats are *open*.
    *
@@ -410,7 +446,7 @@ export default function PositionsManager({
     if (!addHeader || !addName.trim()) return;
     const created = await onAdd(addHeader, addName.trim());
     if (created) {
-      setAddName("");
+      closeAdd();
       /* The new seat lands in a column that may be collapsed. Opening it is the
          difference between "it worked" and "it silently did nothing". */
       setOpenGroups((prev) => new Set(prev).add(addHeader));
@@ -530,6 +566,8 @@ export default function PositionsManager({
                 onUpdate={onUpdate}
                 onDeactivate={onDeactivate}
                 onReactivate={onReactivate}
+                error={error}
+                onClearError={onClearError}
               />
             ))}
           </ul>
@@ -585,40 +623,22 @@ export default function PositionsManager({
       </div>
 
       {canEdit ? (
-        <form
-          onSubmit={submitAdd}
-          className="mt-4 flex flex-col gap-2 lg:flex-row"
-        >
-          <select
-            value={addHeader}
-            onChange={(e) => setAddHeader(e.target.value)}
-            aria-label="Office / group for the new seat"
-            className="min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100 lg:w-64"
-          >
-            <option value="">Select office / group…</option>
-            {activeOfficeOptions.map((o) => (
-              <option key={o._id || o.header} value={o.header}>
-                {o.header}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            value={addName}
-            onChange={(e) => setAddName(e.target.value)}
-            placeholder="e.g. Head, Student Affairs and Services"
-            aria-label="New position name"
-            className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
-          />
-          <Button
-            type="submit"
-            disabled={busy || !addHeader || !addName.trim()}
-            className="shrink-0 gap-1.5 rounded-lg py-2"
-          >
-            <FaPlus className="h-3 w-3" />
-            {busy ? "Working..." : "Add Position"}
-          </Button>
-        </form>
+        onAdd && (
+          <div className="mt-4">
+            <Button
+              type="button"
+              onClick={() => {
+                onClearError?.();
+                setAddOpen(true);
+              }}
+              disabled={busy}
+              className="gap-1.5 rounded-lg py-2"
+            >
+              <FaPlus className="h-3 w-3" />
+              Add Position
+            </Button>
+          </div>
+        )
       ) : (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-line-subtle bg-subtle px-3 py-2 text-xs text-fg-4">
           <FaLock className="mt-0.5 shrink-0 text-fg-muted" />
@@ -701,6 +721,66 @@ export default function PositionsManager({
         Positions are never deleted — term history and previously printed charts
         keep referencing them. Deactivate a seat you no longer use instead.
       </p>
+
+      <Modal
+        open={addOpen}
+        onClose={closeAdd}
+        busy={busy}
+        title="Add Position"
+        description="A new seat inside an office column."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeAdd} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="add-position-form"
+              disabled={busy || !addHeader || !addName.trim()}
+            >
+              <FaPlus className="h-3 w-3" />
+              {busy ? "Working..." : "Add Position"}
+            </Button>
+          </>
+        }
+      >
+        <form id="add-position-form" onSubmit={submitAdd} className="space-y-3">
+          {error && (
+            <p role="alert" className="rounded-lg border border-red-100 bg-danger-subtle px-3 py-2 text-xs text-danger">
+              {error}
+            </p>
+          )}
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-fg-4">
+              Office / group
+            </span>
+            <select
+              value={addHeader}
+              onChange={(e) => setAddHeader(e.target.value)}
+              className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
+            >
+              <option value="">Select office / group…</option>
+              {activeOfficeOptions.map((o) => (
+                <option key={o._id || o.header} value={o.header}>
+                  {o.header}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-fg-4">
+              Position name
+            </span>
+            <input
+              type="text"
+              value={addName}
+              onChange={(e) => setAddName(e.target.value)}
+              placeholder="e.g. Head, Student Affairs and Services"
+              className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-secondary-500 focus:outline-none focus:ring-2 focus:ring-secondary-100"
+            />
+          </label>
+        </form>
+      </Modal>
     </div>
   );
 }

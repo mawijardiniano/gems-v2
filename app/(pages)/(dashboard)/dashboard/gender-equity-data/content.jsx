@@ -4,6 +4,7 @@ import { saveErrorMessage, toastDuration } from "../../components/saveError";
 
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 import {
   FaSave,
   FaTimes,
@@ -53,7 +54,7 @@ function DetailCard({ icon, label, value, color }) {
 function Toast({ message, type, visible }) {
   if (!visible) return null;
   return (
-    <div className="fixed bottom-6 right-6 z-50 animate-slide-up">
+    <div className="fixed bottom-6 right-6 z-[60] animate-slide-up">
       <div className={`flex items-center gap-3 px-6 py-4 rounded-xl shadow-lg border ${
         type === "success"
           ? "bg-success-subtle border-success-border text-success"
@@ -188,6 +189,12 @@ export default function GenderEquityDataContent({ profile }) {
     }
   };
 
+  /* Closing the edit dialog (Cancel, X, Escape) drops unsaved changes. */
+  const cancelEdit = () => {
+    if (originalData) setFormData(originalData);
+    setIsEditing(false);
+  };
+
   const renderSelect = (label, key, options) => {
     const value = formData[key];
     if (!isEditing) return null;
@@ -221,18 +228,21 @@ export default function GenderEquityDataContent({ profile }) {
     );
   };
 
+  /* The page shows the saved values; edits live only in the dialog
+     until they are saved. */
+  const shown = isEditing && originalData ? originalData : formData;
   const gadCards = [
-    { icon: <FaVenusMars />, label: "Sex at Birth", value: formData.sexAtBirth, color: "bg-rose-50 text-rose-600" },
-    { icon: <FaTransgender />, label: "Gender Preference", value: formData.gender_preference, color: "bg-secondary-50 text-secondary-600" },
-    { icon: <FaWheelchair />, label: "PWD", value: formData.isPWD === "true" ? "Yes" : formData.isPWD === "false" ? "No" : "—", color: "bg-secondary-50 text-secondary-600" },
-    { icon: <FaGlobeAsia />, label: "Indigenous Person", value: formData.isIndigenousPerson === "true" ? "Yes" : formData.isIndigenousPerson === "false" ? "No" : "—", color: "bg-teal-50 text-teal-600" },
-    { icon: <FaMoneyBillWave />, label: "Socio-economic Status", value: formData.socioEconomicStatus, color: "bg-secondary-50 text-secondary-600" },
-    { icon: <FaHome />, label: "Head of Household", value: formData.headOfHousehold, color: "bg-secondary-50 text-secondary-600" },
+    { icon: <FaVenusMars />, label: "Sex at Birth", value: shown.sexAtBirth, color: "bg-rose-50 text-rose-600" },
+    { icon: <FaTransgender />, label: "Gender Preference", value: shown.gender_preference, color: "bg-secondary-50 text-secondary-600" },
+    { icon: <FaWheelchair />, label: "PWD", value: shown.isPWD === "true" ? "Yes" : shown.isPWD === "false" ? "No" : "—", color: "bg-secondary-50 text-secondary-600" },
+    { icon: <FaGlobeAsia />, label: "Indigenous Person", value: shown.isIndigenousPerson === "true" ? "Yes" : shown.isIndigenousPerson === "false" ? "No" : "—", color: "bg-teal-50 text-teal-600" },
+    { icon: <FaMoneyBillWave />, label: "Socio-economic Status", value: shown.socioEconomicStatus, color: "bg-secondary-50 text-secondary-600" },
+    { icon: <FaHome />, label: "Head of Household", value: shown.headOfHousehold, color: "bg-secondary-50 text-secondary-600" },
   ];
 
   // Add PWD type card if applicable
-  if (formData.isPWD === "true" && formData.pwd_type) {
-    gadCards.splice(3, 0, { icon: <FaWheelchair />, label: "PWD Type", value: formData.pwd_type, color: "bg-primary-50 text-primary-600" });
+  if (shown.isPWD === "true" && shown.pwd_type) {
+    gadCards.splice(3, 0, { icon: <FaWheelchair />, label: "PWD Type", value: shown.pwd_type, color: "bg-primary-50 text-primary-600" });
   }
 
   return (
@@ -245,108 +255,95 @@ export default function GenderEquityDataContent({ profile }) {
             <p className="text-sm text-fg-muted mt-1">Manage your gender equity and demographic information</p>
           </div>
           <div className="flex items-center gap-3">
-            {isEditing && (
-              <Button onClick={handleSave} disabled={isUpdating}>
-                <FaSave className="text-xs" />
-                {isUpdating ? "Saving..." : "Save Changes"}
-              </Button>
-            )}
             <button
-              onClick={() => {
-                if (isEditing && originalData) setFormData(originalData);
-                setIsEditing(!isEditing);
-              }}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border transition ${
-                isEditing
-                  ? "bg-white border-line text-fg-4 hover:bg-subtle"
-                  : "bg-secondary-50 border-secondary-200 text-secondary-700 hover:bg-secondary-100 hover:border-secondary-300"
-              }`}
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border transition bg-secondary-50 border-secondary-200 text-secondary-700 hover:bg-secondary-100 hover:border-secondary-300"
             >
-              {isEditing ? (
-                <><FaTimes className="text-xs" /> Cancel</>
-              ) : (
-                <><FaEdit className="text-xs" /> Edit</>
-              )}
+              <FaEdit className="text-xs" /> Edit
             </button>
           </div>
         </div>
       </div>
 
       {/* View Mode */}
-      {!isEditing && (
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-5">
-            <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-              <FaBalanceScale />
-            </div>
-            <h2 className="text-lg font-semibold text-fg">GAD Profile</h2>
+      <div className="mb-8">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
+            <FaBalanceScale />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {gadCards.map((card, i) => (
-              <DetailCard key={i} {...card} />
-            ))}
-          </div>
+          <h2 className="text-lg font-semibold text-fg">GAD Profile</h2>
         </div>
-      )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {gadCards.map((card, i) => (
+            <DetailCard key={i} {...card} />
+          ))}
+        </div>
+      </div>
 
-      {/* Edit Mode */}
-      {isEditing && (
-        <div className="bg-white rounded-xl border border-line-subtle shadow-sm overflow-hidden mb-8">
-          <div className="px-8 py-5 border-b border-line-faint">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-                <FaBalanceScale />
-              </div>
-              <div>
-                <h2 className="text-base font-semibold text-fg">GAD Information</h2>
-                <p className="text-xs text-fg-muted mt-0.5">Update your gender equity and demographic details</p>
-              </div>
+      {/* Edit dialog */}
+      <Modal
+        open={isEditing}
+        onClose={cancelEdit}
+        busy={isUpdating}
+        size="lg"
+        title="Edit GAD Information"
+        description="Update your gender equity and demographic details"
+        footer={
+          <>
+            <Button variant="secondary" onClick={cancelEdit} disabled={isUpdating}>
+              <FaTimes className="text-xs" /> Cancel
+            </Button>
+            <Button onClick={handleSave} disabled={isUpdating}>
+              <FaSave className="text-xs" />
+              {isUpdating ? "Saving..." : "Save Changes"}
+            </Button>
+          </>
+        }
+      >
+        <div className="max-h-[65vh] overflow-y-auto -mx-6 px-6 py-1">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Sex at Birth <span className="text-red-400">*</span></label>
+              {renderSelect("Sex at Birth", "sexAtBirth", SEX_AT_BIRTH)}
             </div>
-          </div>
-          <div className="px-8 py-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Gender Preference <span className="text-red-400">*</span></label>
+              {renderSelect("Gender Preference", "gender_preference", GENDER_PREFERENCE)}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">PWD <span className="text-red-400">*</span></label>
+              {renderYesNo("PWD", "isPWD")}
+            </div>
+            {formData.isPWD === "true" && (
               <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Sex at Birth <span className="text-red-400">*</span></label>
-                {renderSelect("Sex at Birth", "sexAtBirth", SEX_AT_BIRTH)}
+                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">PWD Type</label>
+                {renderSelect("PWD Type", "pwd_type", PWD_TYPES)}
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Gender Preference <span className="text-red-400">*</span></label>
-                {renderSelect("Gender Preference", "gender_preference", GENDER_PREFERENCE)}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">PWD <span className="text-red-400">*</span></label>
-                {renderYesNo("PWD", "isPWD")}
-              </div>
-              {formData.isPWD === "true" && (
-                <div>
-                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">PWD Type</label>
-                  {renderSelect("PWD Type", "pwd_type", PWD_TYPES)}
-                </div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Indigenous Person <span className="text-red-400">*</span></label>
+              {renderYesNo("Indigenous Person", "isIndigenousPerson")}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Socio-economic Status <span className="text-red-400">*</span></label>
+              {renderSelect("Socio-economic Status", "socioEconomicStatus", SOCIO_ECONOMIC)}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Head of Household <span className="text-red-400">*</span></label>
+              {!isEditing ? (
+                <p className="text-sm font-semibold text-fg py-3">{formData.headOfHousehold || "—"}</p>
+              ) : (
+                <input
+                  className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300 transition"
+                  value={formData.headOfHousehold}
+                  onChange={(e) => handleChange("headOfHousehold", e.target.value)}
+                />
               )}
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Indigenous Person <span className="text-red-400">*</span></label>
-                {renderYesNo("Indigenous Person", "isIndigenousPerson")}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Socio-economic Status <span className="text-red-400">*</span></label>
-                {renderSelect("Socio-economic Status", "socioEconomicStatus", SOCIO_ECONOMIC)}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">Head of Household <span className="text-red-400">*</span></label>
-                {!isEditing ? (
-                  <p className="text-sm font-semibold text-fg py-3">{formData.headOfHousehold || "—"}</p>
-                ) : (
-                  <input
-                    className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300 transition"
-                    value={formData.headOfHousehold}
-                    onChange={(e) => handleChange("headOfHousehold", e.target.value)}
-                  />
-                )}
-              </div>
             </div>
           </div>
         </div>
-      )}
+      </Modal>
 
       <Toast message={toast.message} type={toast.type} visible={toast.visible} />
     </div>

@@ -238,6 +238,7 @@ export default function Settings() {
   const [sigLoading, setSigLoading] = useState(true);
   const [sigSaving, setSigSaving] = useState(false);
   const [sigMessage, setSigMessage] = useState(null);
+  const [sigEditorOpen, setSigEditorOpen] = useState(false);
   /* Which slot's picker is open, and its query/results. */
   const [sigOpenPicker, setSigOpenPicker] = useState("");
   const [sigQuery, setSigQuery] = useState("");
@@ -254,6 +255,7 @@ export default function Settings() {
   const [termSaving, setTermSaving] = useState(false);
   const [termMessage, setTermMessage] = useState(null);
   const [termConfirmOpen, setTermConfirmOpen] = useState(false);
+  const [termEditorOpen, setTermEditorOpen] = useState(false);
 
   useEffect(() => {
     if (!canViewTerm) {
@@ -293,6 +295,20 @@ export default function Settings() {
   const termChanged =
     termSchoolYear !== termSaved.school_year || termSemester !== termSaved.semester;
 
+  function openTermEditor() {
+    setTermMessage(null);
+    setTermEditorOpen(true);
+  }
+
+  /* Cancel discards the picked term: the selects go back to the saved one. */
+  function closeTermEditor() {
+    if (termSaving) return;
+    setTermEditorOpen(false);
+    setTermSchoolYear(termSaved.school_year);
+    setTermSemester(termSaved.semester);
+    setTermMessage(null);
+  }
+
   function askToSaveTerm() {
     if (!termSchoolYear || !termSemester) {
       setTermMessage({ type: "error", text: "Select both the academic year and the semester." });
@@ -313,6 +329,7 @@ export default function Settings() {
       });
       if (res.data.success) {
         setTermSaved({ school_year: termSchoolYear, semester: termSemester });
+        setTermEditorOpen(false);
         setTermMessage({
           type: "success",
           text: `Active term set to AY ${termSchoolYear}, ${semesterLabel(termSemester)}.`,
@@ -577,6 +594,20 @@ export default function Settings() {
     setSigMessage(null);
   }
 
+  function openSigEditor(year) {
+    selectSigYear(year);
+    setSigEditorOpen(true);
+  }
+
+  /* Cancel discards the typed names: the next Edit reloads the saved ones. */
+  function closeSigEditor() {
+    if (sigSaving) return;
+    setSigEditorOpen(false);
+    setSigOpenPicker("");
+    setSigQuery("");
+    setSigMessage(null);
+  }
+
   async function saveReportSignatories() {
     if (!sigYear) {
       setSigMessage({ type: "error", text: "Select an academic year first." });
@@ -609,6 +640,7 @@ export default function Settings() {
       if (res.data.success) {
         setSigByYear(value);
         setSigMessage({ type: "success", text: "Report signatories saved." });
+        setSigEditorOpen(false);
       } else {
         setSigMessage({
           type: "error",
@@ -981,48 +1013,24 @@ export default function Settings() {
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <label htmlFor="term-school-year" className="block text-sm font-medium text-fg-3 mb-1">
-                          Academic Year
-                        </label>
-                        <select
-                          id="term-school-year"
-                          value={termSchoolYear}
-                          onChange={(e) => setTermSchoolYear(e.target.value)}
-                          disabled={!canEditTerm}
-                          className="w-full rounded-lg border border-line px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white disabled:bg-subtle"
-                        >
-                          <option value="">Select Academic Year</option>
-                          {TERM_SCHOOL_YEARS.map((y) => (
-                            <option key={y} value={y}>
-                              {y}
-                            </option>
-                          ))}
-                        </select>
+                        <p className="text-xs text-fg-muted">Active term</p>
+                        <p className="text-sm font-semibold text-fg">
+                          {termSaved.school_year
+                            ? `AY ${termSaved.school_year} · ${semesterLabel(termSaved.semester)}`
+                            : "Not set"}
+                        </p>
                       </div>
-                      <div>
-                        <label htmlFor="term-semester" className="block text-sm font-medium text-fg-3 mb-1">
-                          Semester
-                        </label>
-                        <select
-                          id="term-semester"
-                          value={termSemester}
-                          onChange={(e) => setTermSemester(e.target.value)}
-                          disabled={!canEditTerm}
-                          className="w-full rounded-lg border border-line px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white disabled:bg-subtle"
-                        >
-                          <option value="">Select Semester</option>
-                          {TERM_SEMESTERS.map((t) => (
-                            <option key={t.value} value={t.value}>
-                              {t.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      {canEditTerm && (
+                        <Button onClick={openTermEditor} disabled={termSaving}>
+                          <FaEdit className="text-xs" />
+                          Change term
+                        </Button>
+                      )}
                     </div>
 
-                    {termMessage && (
+                    {termMessage && !termEditorOpen && (
                       <div
                         className={`p-3 rounded-lg text-sm ${
                           termMessage.type === "error"
@@ -1031,27 +1039,6 @@ export default function Settings() {
                         }`}
                       >
                         {termMessage.text}
-                      </div>
-                    )}
-
-                    {canEditTerm && (
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <p className="text-xs text-fg-muted">
-                          Saving asks for confirmation first, because it changes where new records are filed.
-                        </p>
-                        <Button onClick={askToSaveTerm} disabled={termSaving || !termChanged}>
-                          {termSaving ? (
-                            <>
-                              <FaSpinner className="animate-spin text-xs" />
-                              Saving...
-                            </>
-                          ) : (
-                            <>
-                              <FaSave className="text-xs" />
-                              Save term
-                            </>
-                          )}
-                        </Button>
                       </div>
                     )}
                   </div>
@@ -1087,6 +1074,8 @@ export default function Settings() {
               academicYear={officesAcademicYear}
               busy={officeBusy}
               onAdd={canManageOffices ? handleAddOffice : undefined}
+              error={message?.type === "error" ? message.text : ""}
+              onClearError={() => setMessage(null)}
               onDeactivate={
                 canManageOffices ? handleDeactivateOffice : undefined
               }
@@ -1116,6 +1105,8 @@ export default function Settings() {
               academicYear={officesAcademicYear}
               busy={positionBusy}
               onAdd={canManagePositions ? handleAddPosition : undefined}
+              error={message?.type === "error" ? message.text : ""}
+              onClearError={() => setMessage(null)}
               onUpdate={canManagePositions ? handleUpdatePosition : undefined}
               onDeactivate={
                 canManagePositions ? handleDeactivatePosition : undefined
@@ -1162,12 +1153,23 @@ export default function Settings() {
                   </div>
                 ) : (
                   <div className="space-y-5">
+                    {sigMessage && !sigEditorOpen && (
+                      <div
+                        className={`p-3 rounded-lg text-sm ${
+                          sigMessage.type === "error"
+                            ? "bg-danger-subtle text-danger border border-red-100"
+                            : "bg-success-subtle text-success border border-green-100"
+                        }`}
+                      >
+                        {sigMessage.text}
+                      </div>
+                    )}
                     {/* Every year at a glance, newest first. Read-only on
-                      purpose: editing stays in the form below, which keeps the
+                      purpose: editing happens in the dialog, which keeps the
                       directory picker and the "type any name" escape hatch.
-                      Edit only moves the form to that year and scrolls to it —
-                      there is one editor, not one per row, so a half-typed
-                      name can never be lost by opening a second row. */}
+                      Edit opens that dialog on the row's year — there is one
+                      editor, not one per row, so a half-typed name can never
+                      be lost by opening a second row. */}
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <h3 className="text-sm font-medium text-fg-3">
@@ -1196,9 +1198,8 @@ export default function Settings() {
                           </thead>
                           <tbody className="divide-y divide-line-faint">
                             {sigRows.map((row) => {
-                              /* The row being edited is tinted so the link between
-                               the table and the form below is visible without
-                               scrolling back up to read the dropdown. */
+                              /* The row last edited is tinted so the year the
+                               dialog saved is easy to find again. */
                               const active = row.year === sigYear;
                               return (
                                 <tr
@@ -1235,15 +1236,7 @@ export default function Settings() {
                                   <td className="px-4 py-2.5 text-right">
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        selectSigYear(row.year);
-                                        document
-                                          .getElementById("signatories-form")
-                                          ?.scrollIntoView({
-                                            block: "start",
-                                            behavior: "smooth",
-                                          });
-                                      }}
+                                      onClick={() => openSigEditor(row.year)}
                                       className="inline-flex items-center gap-1.5 text-xs font-medium text-secondary-600 hover:text-secondary-700"
                                     >
                                       <FaEdit className="text-xs" />
@@ -1255,177 +1248,6 @@ export default function Settings() {
                             })}
                           </tbody>
                         </table>
-                      </div>
-                    </div>
-
-                    <div
-                      id="signatories-form"
-                      className="space-y-4 scroll-mt-24"
-                    >
-                      <div>
-                        <label className="block text-sm font-medium text-fg-3 mb-1">
-                          Academic Year
-                        </label>
-                        <select
-                          value={sigYear}
-                          onChange={(e) => selectSigYear(e.target.value)}
-                          className="w-full sm:w-64 rounded-lg border border-line px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white"
-                        >
-                          <option value="">Select Academic Year</option>
-                          {sigRows.map((row) => (
-                            <option key={row.year} value={row.year}>
-                              {row.year}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {[
-                        {
-                          slot: "prepared_by",
-                          label: "Prepared By",
-                          role: "GAD Focal Point/Person",
-                          value: sigPreparedBy,
-                          setValue: setSigPreparedBy,
-                        },
-                        {
-                          slot: "approved_by",
-                          label: "Approved By",
-                          role: "University President",
-                          value: sigApprovedBy,
-                          setValue: setSigApprovedBy,
-                        },
-                      ].map((field) => (
-                        <div key={field.slot}>
-                          <label className="block text-sm font-medium text-fg-3 mb-1">
-                            {field.label}
-                          </label>
-                          {/* ONE control, not two. The box holds the name you will
-                          save; typing in it also searches the directory, and the
-                          matches appear directly beneath it. Picking a match just
-                          fills the box. Whatever is in the box when you press
-                          Save is what is stored — so a name with no GEMS profile
-                          works by simply typing it and ignoring the suggestions. */}
-                          <div className="relative">
-                            <input
-                              type="text"
-                              value={field.value}
-                              onChange={(e) => {
-                                field.setValue(e.target.value);
-                                setSigOpenPicker(field.slot);
-                                setSigQuery(e.target.value);
-                              }}
-                              onFocus={() => {
-                                setSigOpenPicker(field.slot);
-                                setSigQuery(field.value);
-                              }}
-                              onBlur={() => {
-                                /* Delay so a click on a suggestion registers first. */
-                                setTimeout(() => setSigOpenPicker(""), 150);
-                              }}
-                              placeholder="Type a name, or search the directory"
-                              className="w-full rounded-lg border border-line px-3 py-2.5 pr-16 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white"
-                            />
-                            <div className="absolute inset-y-0 right-0 flex items-center gap-1 pr-1.5">
-                              <FaSearch
-                                className="text-xs text-fg-muted"
-                                aria-hidden
-                              />
-                              {field.value && (
-                                <button
-                                  type="button"
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => field.setValue("")}
-                                  aria-label={`Clear ${field.label}`}
-                                  className="touch-target p-1.5 rounded-md text-fg-muted hover:text-fg-4 hover:bg-muted"
-                                >
-                                  <FaTimesCircle className="text-xs" />
-                                </button>
-                              )}
-                            </div>
-
-                            {sigOpenPicker === field.slot &&
-                              sigQuery.trim().length >= 2 && (
-                                <div className="absolute z-20 mt-1 w-full rounded-lg border border-line bg-white shadow-lg">
-                                  <div className="max-h-56 overflow-y-auto">
-                                    {sigSearching ? (
-                                      <div className="px-3 py-2 text-xs text-fg-muted flex items-center gap-2">
-                                        <FaSpinner className="animate-spin" />{" "}
-                                        Searching...
-                                      </div>
-                                    ) : sigResults.length ? (
-                                      sigResults.map((person) => (
-                                        <button
-                                          key={person.id || person.name}
-                                          type="button"
-                                          onMouseDown={(e) =>
-                                            e.preventDefault()
-                                          }
-                                          onClick={() => {
-                                            field.setValue(person.name);
-                                            setSigOpenPicker("");
-                                            setSigQuery("");
-                                            setSigResults([]);
-                                          }}
-                                          className="w-full text-left px-3 py-2 text-sm hover:bg-secondary-50"
-                                        >
-                                          {person.name}
-                                        </button>
-                                      ))
-                                    ) : (
-                                      <div className="px-3 py-2 text-xs text-fg-muted">
-                                        No directory match — the typed name will
-                                        be used as is.
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-                          </div>
-                          <p className="mt-1 text-xs text-fg-muted">
-                            {field.role} — pick from the directory or just type
-                            a name.
-                          </p>
-                        </div>
-                      ))}
-
-                      {sigMessage && (
-                        <div
-                          className={`p-3 rounded-lg text-sm ${
-                            sigMessage.type === "error"
-                              ? "bg-danger-subtle text-danger border border-red-100"
-                              : "bg-success-subtle text-success border border-green-100"
-                          }`}
-                        >
-                          {sigMessage.text}
-                        </div>
-                      )}
-
-                      <p className="text-xs text-fg-muted">
-                        Pick a person from the directory, or type a name for
-                        someone without a GEMS profile. A blank field prints an
-                        underscore rule. Names are stored per academic year, so
-                        an earlier GPB keeps the signatories in post then.
-                      </p>
-
-                      <div className="flex justify-end">
-                        <Button
-                          variant="primary"
-                          onClick={saveReportSignatories}
-                          disabled={sigSaving}
-                        >
-                          {sigSaving ? (
-                            <>
-                              <FaSpinner className="animate-spin text-xs" />
-                              Saving...
-                            </>
-                          ) : (
-                            <>
-                              <FaSave className="text-xs" />
-                              Save
-                            </>
-                          )}
-                        </Button>
                       </div>
                     </div>
                   </div>
@@ -1793,6 +1615,277 @@ export default function Settings() {
           </div>
         </div>
       )}
+
+      {/* Report signatories editor, opened from a row's Edit. */}
+      <Modal
+        open={sigEditorOpen}
+        onClose={closeSigEditor}
+        busy={sigSaving}
+        size="lg"
+        title="Edit report signatories"
+        description="Names printed on the GPB and GAD-AR signature block"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeSigEditor} disabled={sigSaving}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={saveReportSignatories}
+              disabled={sigSaving}
+            >
+              {sigSaving ? (
+                <>
+                  <FaSpinner className="animate-spin text-xs" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <FaSave className="text-xs" />
+                  Save
+                </>
+              )}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-fg-3 mb-1">
+              Academic Year
+            </label>
+            <select
+              value={sigYear}
+              onChange={(e) => selectSigYear(e.target.value)}
+              className="w-full sm:w-64 rounded-lg border border-line px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white"
+            >
+              <option value="">Select Academic Year</option>
+              {sigRows.map((row) => (
+                <option key={row.year} value={row.year}>
+                  {row.year}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {[
+            {
+              slot: "prepared_by",
+              label: "Prepared By",
+              role: "GAD Focal Point/Person",
+              value: sigPreparedBy,
+              setValue: setSigPreparedBy,
+            },
+            {
+              slot: "approved_by",
+              label: "Approved By",
+              role: "University President",
+              value: sigApprovedBy,
+              setValue: setSigApprovedBy,
+            },
+          ].map((field) => (
+            <div key={field.slot}>
+              <label className="block text-sm font-medium text-fg-3 mb-1">
+                {field.label}
+              </label>
+              {/* ONE control, not two. The box holds the name you will
+              save; typing in it also searches the directory, and the
+              matches appear directly beneath it. Picking a match just
+              fills the box. Whatever is in the box when you press
+              Save is what is stored — so a name with no GEMS profile
+              works by simply typing it and ignoring the suggestions. */}
+              <div className="relative">
+                <input
+                  type="text"
+                  value={field.value}
+                  onChange={(e) => {
+                    field.setValue(e.target.value);
+                    setSigOpenPicker(field.slot);
+                    setSigQuery(e.target.value);
+                  }}
+                  onFocus={() => {
+                    setSigOpenPicker(field.slot);
+                    setSigQuery(field.value);
+                  }}
+                  onBlur={() => {
+                    /* Delay so a click on a suggestion registers first. */
+                    setTimeout(() => setSigOpenPicker(""), 150);
+                  }}
+                  placeholder="Type a name, or search the directory"
+                  className="w-full rounded-lg border border-line px-3 py-2.5 pr-16 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white"
+                />
+                <div className="absolute inset-y-0 right-0 flex items-center gap-1 pr-1.5">
+                  <FaSearch
+                    className="text-xs text-fg-muted"
+                    aria-hidden
+                  />
+                  {field.value && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => field.setValue("")}
+                      aria-label={`Clear ${field.label}`}
+                      className="touch-target p-1.5 rounded-md text-fg-muted hover:text-fg-4 hover:bg-muted"
+                    >
+                      <FaTimesCircle className="text-xs" />
+                    </button>
+                  )}
+                </div>
+
+                {sigOpenPicker === field.slot &&
+                  sigQuery.trim().length >= 2 && (
+                    <div className="absolute z-20 mt-1 w-full rounded-lg border border-line bg-white shadow-lg">
+                      <div className="max-h-56 overflow-y-auto">
+                        {sigSearching ? (
+                          <div className="px-3 py-2 text-xs text-fg-muted flex items-center gap-2">
+                            <FaSpinner className="animate-spin" />{" "}
+                            Searching...
+                          </div>
+                        ) : sigResults.length ? (
+                          sigResults.map((person) => (
+                            <button
+                              key={person.id || person.name}
+                              type="button"
+                              onMouseDown={(e) =>
+                                e.preventDefault()
+                              }
+                              onClick={() => {
+                                field.setValue(person.name);
+                                setSigOpenPicker("");
+                                setSigQuery("");
+                                setSigResults([]);
+                              }}
+                              className="w-full text-left px-3 py-2 text-sm hover:bg-secondary-50"
+                            >
+                              {person.name}
+                            </button>
+                          ))
+                        ) : (
+                          <div className="px-3 py-2 text-xs text-fg-muted">
+                            No directory match — the typed name will
+                            be used as is.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+              </div>
+              <p className="mt-1 text-xs text-fg-muted">
+                {field.role} — pick from the directory or just type
+                a name.
+              </p>
+            </div>
+          ))}
+
+          {sigMessage && (
+            <div
+              className={`p-3 rounded-lg text-sm ${
+                sigMessage.type === "error"
+                  ? "bg-danger-subtle text-danger border border-red-100"
+                  : "bg-success-subtle text-success border border-green-100"
+              }`}
+            >
+              {sigMessage.text}
+            </div>
+          )}
+
+          <p className="text-xs text-fg-muted">
+            Pick a person from the directory, or type a name for
+            someone without a GEMS profile. A blank field prints an
+            underscore rule. Names are stored per academic year, so
+            an earlier GPB keeps the signatories in post then.
+          </p>
+        </div>
+      </Modal>
+
+      {/* Academic term editor. Saving opens the confirmation below, because
+          the change applies to everyone. */}
+      <Modal
+        open={termEditorOpen}
+        onClose={closeTermEditor}
+        busy={termSaving}
+        title="Change academic term"
+        description="New records and profile registrations are filed under this academic year and semester."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeTermEditor} disabled={termSaving}>
+              Cancel
+            </Button>
+            <Button onClick={askToSaveTerm} disabled={termSaving || !termChanged}>
+              {termSaving ? (
+                <>
+                  <FaSpinner className="animate-spin text-xs" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <FaSave className="text-xs" />
+                  Save term
+                </>
+              )}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="term-school-year" className="block text-sm font-medium text-fg-3 mb-1">
+                Academic Year
+              </label>
+              <select
+                id="term-school-year"
+                value={termSchoolYear}
+                onChange={(e) => setTermSchoolYear(e.target.value)}
+                disabled={!canEditTerm}
+                className="w-full rounded-lg border border-line px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white disabled:bg-subtle"
+              >
+                <option value="">Select Academic Year</option>
+                {TERM_SCHOOL_YEARS.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="term-semester" className="block text-sm font-medium text-fg-3 mb-1">
+                Semester
+              </label>
+              <select
+                id="term-semester"
+                value={termSemester}
+                onChange={(e) => setTermSemester(e.target.value)}
+                disabled={!canEditTerm}
+                className="w-full rounded-lg border border-line px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 bg-white disabled:bg-subtle"
+              >
+                <option value="">Select Semester</option>
+                {TERM_SEMESTERS.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {termMessage && (
+            <div
+              className={`p-3 rounded-lg text-sm ${
+                termMessage.type === "error"
+                  ? "bg-danger-subtle text-danger border border-red-100"
+                  : "bg-success-subtle text-success border border-green-100"
+              }`}
+            >
+              {termMessage.text}
+            </div>
+          )}
+
+          <p className="text-xs text-fg-muted">
+            Saving asks for confirmation first, because it changes where new records are filed.
+          </p>
+        </div>
+      </Modal>
 
       {/* Academic term confirmation: the change applies to everyone. */}
       <Modal

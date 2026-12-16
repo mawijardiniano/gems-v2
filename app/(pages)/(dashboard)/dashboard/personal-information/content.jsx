@@ -4,6 +4,7 @@ import { saveErrorMessage, toastDuration } from "../../components/saveError";
 
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 import { useRouter } from "next/navigation";
 import {
   FaUser,
@@ -265,7 +266,7 @@ function DetailCard({ icon, label, value, color }) {
 function Toast({ message, type, visible }) {
   if (!visible) return null;
   return (
-    <div className="fixed bottom-6 right-6 z-50 animate-slide-up">
+    <div className="fixed bottom-6 right-6 z-[60] animate-slide-up">
       <div
         className={`flex items-center gap-3 px-6 py-4 rounded-xl shadow-lg border ${
           type === "success"
@@ -522,6 +523,15 @@ export default function PersonalInformationContent({ profile }) {
     }
   };
 
+  /* Closing the edit dialog (Cancel, X, Escape) drops unsaved changes. */
+  const cancelEdit = () => {
+    setFormData(originalData);
+    setAcademicData(originalAcademic || academicData);
+    setEmploymentData(originalEmployment || employmentData);
+    setStatusChanged(false);
+    setIsEditing(false);
+  };
+
   const renderField = (label, key, options, required = false) => {
     const value = formData[key];
     if (!isEditing) return null;
@@ -615,62 +625,65 @@ export default function PersonalInformationContent({ profile }) {
   };
 
   // View mode summary cards
+  /* The page shows the saved values; edits live only in the dialog
+     until they are saved. */
+  const shown = isEditing ? originalData : formData;
   const personalCards = [
     {
       icon: <FaUser />,
       label: "First Name",
-      value: formData.first_name,
+      value: shown.first_name,
       color: "bg-secondary-50 text-secondary-600",
     },
     {
       icon: <FaUser />,
       label: "Middle Name",
-      value: formData.middle_name,
+      value: shown.middle_name,
       color: "bg-secondary-50 text-secondary-600",
     },
     {
       icon: <FaUser />,
       label: "Last Name",
-      value: formData.last_name,
+      value: shown.last_name,
       color: "bg-secondary-50 text-secondary-600",
     },
     {
       icon: <FaVenusMars />,
       label: "Civil Status",
-      value: formData.civil_status,
+      value: shown.civil_status,
       color: "bg-rose-50 text-rose-600",
     },
     {
       icon: <FaHeart />,
       label: "Religion",
       value:
-        formData.religion === "Other"
-          ? formData.religion_other
-          : formData.religion,
+        shown.religion === "Other"
+          ? shown.religion_other
+          : shown.religion,
       color: "bg-secondary-50 text-secondary-600",
     },
     {
       icon: <FaGlobeAsia />,
       label: "Nationality",
-      value: formData.nationality,
+      value: shown.nationality,
       color: "bg-teal-50 text-teal-600",
     },
     {
       icon: <FaIdBadge />,
       label: "Current Status",
-      value: formData.currentStatus,
+      value: shown.currentStatus,
       color: "bg-secondary-50 text-secondary-600",
     },
     {
       icon: <FaBirthdayCake />,
       label: "Birthday",
-      value: formatDate(formData.birthday),
+      value: formatDate(shown.birthday),
       color: "bg-primary-50 text-primary-600",
     },
     {
       icon: <FaTint />,
       label: "Blood Type",
-      value: formData.bloodType,
+      value: shown.bloodType,
       color: "bg-danger-subtle text-danger",
     },
   ];
@@ -691,80 +704,63 @@ export default function PersonalInformationContent({ profile }) {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            {isEditing && (
-              <Button onClick={handleSave} disabled={isUpdating}>
-                <FaSave className="text-xs" />
-                {isUpdating ? "Saving..." : "Save Changes"}
-              </Button>
-            )}
             <button
-              onClick={() => {
-                if (isEditing) {
-                  setFormData(originalData);
-                  setAcademicData(originalAcademic || academicData);
-                  setEmploymentData(originalEmployment || employmentData);
-                  setStatusChanged(false);
-                }
-                setIsEditing(!isEditing);
-              }}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border transition ${
-                isEditing
-                  ? "bg-white border-line text-fg-4 hover:bg-subtle"
-                  : "bg-secondary-50 border-secondary-200 text-secondary-700 hover:bg-secondary-100 hover:border-secondary-300"
-              }`}
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border transition bg-secondary-50 border-secondary-200 text-secondary-700 hover:bg-secondary-100 hover:border-secondary-300"
             >
-              {isEditing ? (
-                <>
-                  <FaTimes className="text-xs" /> Cancel
-                </>
-              ) : (
-                <>
-                  <FaEdit className="text-xs" /> Edit
-                </>
-              )}
+              <FaEdit className="text-xs" /> Edit
             </button>
           </div>
         </div>
       </div>
 
       {/* Personal Information - View Mode */}
-      {!isEditing && (
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-5">
-            <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-              <FaUser />
-            </div>
-            <h2 className="text-lg font-semibold text-fg">
-              Basic Information
-            </h2>
+      <div className="mb-8">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
+            <FaUser />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {personalCards.map((card, i) => (
-              <DetailCard key={i} {...card} />
-            ))}
-          </div>
+          <h2 className="text-lg font-semibold text-fg">
+            Basic Information
+          </h2>
         </div>
-      )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {personalCards.map((card, i) => (
+            <DetailCard key={i} {...card} />
+          ))}
+        </div>
+      </div>
 
-      {/* Personal Information - Edit Mode */}
-      {isEditing && (
-        <div className="bg-white rounded-xl border border-line-subtle shadow-sm overflow-hidden mb-8">
-          <div className="px-8 py-5 border-b border-line-faint">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-                <FaUser />
-              </div>
+      {/* Edit dialog */}
+      <Modal
+        open={isEditing}
+        onClose={cancelEdit}
+        busy={isUpdating}
+        size="lg"
+        title="Edit Personal Information"
+        description="Update your personal profile details"
+        footer={
+          <>
+            <Button variant="secondary" onClick={cancelEdit} disabled={isUpdating}>
+              <FaTimes className="text-xs" /> Cancel
+            </Button>
+            <Button onClick={handleSave} disabled={isUpdating}>
+              <FaSave className="text-xs" />
+              {isUpdating ? "Saving..." : "Save Changes"}
+            </Button>
+          </>
+        }
+      >
+        <div className="max-h-[65vh] overflow-y-auto -mx-6 px-6 py-1">
+          {/* Basic Information */}
+          <section className="mb-6 last:mb-0">
+            <div className="mb-3 flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-fg">
-                  Basic Information
-                </h2>
-                <p className="text-xs text-fg-muted mt-0.5">
-                  Update your personal details
-                </p>
+                <h3 className="text-sm font-semibold text-fg">Basic Information</h3>
+                <p className="text-xs text-fg-muted mt-0.5">Update your personal details</p>
               </div>
             </div>
-          </div>
-          <div className="px-8 py-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
@@ -904,186 +900,162 @@ export default function PersonalInformationContent({ profile }) {
                 </select>
               </div>
             </div>
-          </div>
+          </section>
+          {/* Academic Information */}
+          {formData.currentStatus === "Student" && (
+            <section className="mb-6 last:mb-0">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-fg">Academic Information</h3>
+                  <p className="text-xs text-fg-muted mt-0.5">Student academic details</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Student ID
+                  </label>
+                  {renderInput(
+                    "Student ID",
+                    academicData.student_id,
+                    (e) => handleAcademicChange("student_id", e.target.value),
+                    "emerald",
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Campus
+                  </label>
+                  {renderSelect(
+                    "Campus",
+                    academicData.campus,
+                    (e) => handleAcademicChange("campus", e.target.value),
+                    CAMPUS,
+                    "emerald",
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    College
+                  </label>
+                  {renderSelect(
+                    "College",
+                    academicData.college,
+                    (e) => handleCollegeChange(e.target.value),
+                    COLLEGES,
+                    "emerald",
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Course
+                  </label>
+                  {renderSelect(
+                    "Course",
+                    academicData.course,
+                    (e) => handleAcademicChange("course", e.target.value),
+                    availableCourses,
+                    "emerald",
+                    !academicData.college,
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Year Level
+                  </label>
+                  {renderSelect(
+                    "Year Level",
+                    academicData.year_level,
+                    (e) => handleAcademicChange("year_level", e.target.value),
+                    YEAR_LEVELS,
+                    "emerald",
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Scholarship Status
+                  </label>
+                  {renderSelect(
+                    "Scholarship",
+                    academicData.isScholar,
+                    (e) => handleAcademicChange("isScholar", e.target.value),
+                    SCHOLAR_STATUS,
+                    "emerald",
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+          {/* Employment Information */}
+          {formData.currentStatus === "Employee" && (
+            <section className="mb-6 last:mb-0">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-fg">Employment Information</h3>
+                  <p className="text-xs text-fg-muted mt-0.5">Employee work details</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Employee ID
+                  </label>
+                  {renderInput(
+                    "Employee ID",
+                    employmentData.employee_id,
+                    (e) => handleEmploymentChange("employee_id", e.target.value),
+                    "amber",
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Office
+                  </label>
+                  {renderSelect(
+                    "Office",
+                    employmentData.office,
+                    (e) => handleEmploymentChange("office", e.target.value),
+                    OFFICES,
+                    "amber",
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Employment Status
+                  </label>
+                  {renderSelect(
+                    "Status",
+                    employmentData.employment_status,
+                    (e) => {
+                      handleEmploymentChange("employment_status", e.target.value);
+                      handleEmploymentChange("employment_appointment_status", "");
+                    },
+                    EMPLOYMENT_STATUS,
+                    "amber",
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                    Appointment Status
+                  </label>
+                  {renderSelect(
+                    "Appointment",
+                    employmentData.employment_appointment_status,
+                    (e) =>
+                      handleEmploymentChange(
+                        "employment_appointment_status",
+                        e.target.value,
+                      ),
+                    APPOINTMENT_STATUS_MAP[employmentData.employment_status] ||
+                      ALL_APPOINTMENTS,
+                    "amber",
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
         </div>
-      )}
-
-      {/* Academic Information */}
-      {(isEditing ? formData.currentStatus === "Student" : statusChanged) && (
-        <div className="bg-white rounded-xl border border-line-subtle shadow-sm overflow-hidden mb-8">
-          <div className="px-8 py-5 border-b border-line-faint">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-success-subtle flex items-center justify-center text-success">
-                <FaGraduationCap />
-              </div>
-              <div>
-                <h2 className="text-base font-semibold text-fg">
-                  Academic Information
-                </h2>
-                <p className="text-xs text-fg-muted mt-0.5">
-                  Student academic details
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="px-8 py-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Student ID
-                </label>
-                {renderInput(
-                  "Student ID",
-                  academicData.student_id,
-                  (e) => handleAcademicChange("student_id", e.target.value),
-                  "emerald",
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Campus
-                </label>
-                {renderSelect(
-                  "Campus",
-                  academicData.campus,
-                  (e) => handleAcademicChange("campus", e.target.value),
-                  CAMPUS,
-                  "emerald",
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  College
-                </label>
-                {renderSelect(
-                  "College",
-                  academicData.college,
-                  (e) => handleCollegeChange(e.target.value),
-                  COLLEGES,
-                  "emerald",
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Course
-                </label>
-                {renderSelect(
-                  "Course",
-                  academicData.course,
-                  (e) => handleAcademicChange("course", e.target.value),
-                  availableCourses,
-                  "emerald",
-                  !academicData.college,
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Year Level
-                </label>
-                {renderSelect(
-                  "Year Level",
-                  academicData.year_level,
-                  (e) => handleAcademicChange("year_level", e.target.value),
-                  YEAR_LEVELS,
-                  "emerald",
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Scholarship Status
-                </label>
-                {renderSelect(
-                  "Scholarship",
-                  academicData.isScholar,
-                  (e) => handleAcademicChange("isScholar", e.target.value),
-                  SCHOLAR_STATUS,
-                  "emerald",
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Employment Information */}
-      {(isEditing ? formData.currentStatus === "Employee" : statusChanged) && (
-        <div className="bg-white rounded-xl border border-line-subtle shadow-sm overflow-hidden mb-8">
-          <div className="px-8 py-5 border-b border-line-faint">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-secondary-50 flex items-center justify-center text-secondary-600">
-                <FaBriefcase />
-              </div>
-              <div>
-                <h2 className="text-base font-semibold text-fg">
-                  Employment Information
-                </h2>
-                <p className="text-xs text-fg-muted mt-0.5">
-                  Employee work details
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="px-8 py-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Employee ID
-                </label>
-                {renderInput(
-                  "Employee ID",
-                  employmentData.employee_id,
-                  (e) => handleEmploymentChange("employee_id", e.target.value),
-                  "amber",
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Office
-                </label>
-                {renderSelect(
-                  "Office",
-                  employmentData.office,
-                  (e) => handleEmploymentChange("office", e.target.value),
-                  OFFICES,
-                  "amber",
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Employment Status
-                </label>
-                {renderSelect(
-                  "Status",
-                  employmentData.employment_status,
-                  (e) => {
-                    handleEmploymentChange("employment_status", e.target.value);
-                    handleEmploymentChange("employment_appointment_status", "");
-                  },
-                  EMPLOYMENT_STATUS,
-                  "amber",
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                  Appointment Status
-                </label>
-                {renderSelect(
-                  "Appointment",
-                  employmentData.employment_appointment_status,
-                  (e) =>
-                    handleEmploymentChange(
-                      "employment_appointment_status",
-                      e.target.value,
-                    ),
-                  APPOINTMENT_STATUS_MAP[employmentData.employment_status] ||
-                    ALL_APPOINTMENTS,
-                  "amber",
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       <Toast
         message={toast.message}

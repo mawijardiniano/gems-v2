@@ -26,6 +26,7 @@ import {
   FaLink,
   FaExchangeAlt,
 } from "react-icons/fa";
+import { createPortal } from "react-dom";
 import { useDialog } from "@/hooks/useDialog";
 import { useConfirm } from "@/components/ui/useConfirm";
 import Link from "next/link";
@@ -47,6 +48,7 @@ import PrintUniversityOfficials from "../components/Print/PrintUniversityOfficia
 import SeatHistoryPanel from "../components/SeatHistoryPanel";
 import PersonSearchField from "../components/PersonSearchField";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 import OrgMemosCard from "../components/OrgMemosCard";
 import { DownloadMenu, QuickReportsMenu } from "../components/OrgExportMenus";
 import { canViewGpbReports } from "@/data/lib/roleAccess";
@@ -353,10 +355,11 @@ function LinkBadge({ status, canUpdate, onUpdate }) {
  * Picks one office from the shared list.
  *
  * The list itself is edited on the Settings page ("Offices & Groups —" card),
- * so this stays a plain picker plus an inline "add a name that is not there
- * yet" row — the one write the modal still needs, because assigning somebody to
- * a brand-new office should not require leaving the modal. Deactivating lives
- * in Settings only, so the two surfaces cannot disagree about it.
+ * so this stays a plain picker plus an "add a name that is not there yet"
+ * dialog stacked on top — the one write the modal still needs, because
+ * assigning somebody to a brand-new office should not require leaving the
+ * modal. Deactivating lives in Settings only, so the two surfaces cannot
+ * disagree about it.
  */
 function OfficeSelect({
   offices,
@@ -379,13 +382,21 @@ function OfficeSelect({
     [offices, includeInactive, value],
   );
 
+  /* A failed add (duplicate, server error) is reported by the hook's toast;
+     the dialog stays open with the name so it can be corrected. */
   const submitNewOffice = async () => {
     const name = normalizeOfficeName(draft);
-    if (!name) return;
+    if (!name || busy) return;
     const created = await onAddOffice(name);
+    if (!created) return;
     setDraft("");
     setAdding(false);
-    if (created) onChange(created.header);
+    onChange(created.header);
+  };
+
+  const cancelNewOffice = () => {
+    setAdding(false);
+    setDraft("");
   };
 
   return (
@@ -415,51 +426,63 @@ function OfficeSelect({
         </select>
       </div>
 
-      {adding && (
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            autoFocus
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                submitNewOffice();
-              }
-              if (e.key === "Escape") {
-                // Cancel only the inline add; keep the surrounding dialog open.
-                e.stopPropagation();
-                setAdding(false);
-                setDraft("");
-              }
-            }}
-            placeholder="e.g. OFFICE OF THE REGISTRAR"
-            className="flex-1 min-w-0 px-3 py-2 text-sm border border-secondary-200 rounded-lg focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none transition bg-white"
-          />
-          <Button
-            variant="primary"
-            className="shrink-0"
-            type="button"
-            onClick={submitNewOffice}
-            disabled={busy || !normalizeOfficeName(draft)}
+      {/* Portalled to <body>: the Official dialog's panel is transformed
+          (animate-scale-in) and clips overflow, which would trap a fixed
+          overlay inside it. Outside the <form> as well, so Enter here cannot
+          submit the assignment. useDialog keeps Escape on the top dialog. */}
+      {adding &&
+        createPortal(
+          <Modal
+            open
+            size="sm"
+            onClose={cancelNewOffice}
+            busy={busy}
+            title="Add new office"
+            description="Adds the office to the shared list and selects it."
+            footer={
+              <>
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={cancelNewOffice}
+                  disabled={busy}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  type="button"
+                  onClick={submitNewOffice}
+                  disabled={busy || !normalizeOfficeName(draft)}
+                >
+                  <FaPlus className="h-3 w-3" />
+                  {busy ? "Saving…" : "Save"}
+                </Button>
+              </>
+            }
           >
-            <FaPlus className="h-3 w-3" />
-            Save
-          </Button>
-          <Button
-            variant="secondary"
-            className="shrink-0"
-            type="button"
-            onClick={() => {
-              setAdding(false);
-              setDraft("");
-            }}
-          >
-            Cancel
-          </Button>
-        </div>
-      )}
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-fg-4">
+                Office / group name
+              </span>
+              <input
+                type="text"
+                autoFocus
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submitNewOffice();
+                  }
+                }}
+                placeholder="e.g. OFFICE OF THE REGISTRAR"
+                className="w-full px-3 py-2 text-sm border border-line rounded-lg focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none transition bg-white"
+              />
+            </label>
+          </Modal>,
+          document.body,
+        )}
 
       <label className="inline-flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none">
         <input
