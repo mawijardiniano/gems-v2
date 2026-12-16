@@ -84,9 +84,17 @@ export async function GET(req) {
        every page load (layouts use it for the auth check). */
     const { vaultRef: _vaultRef, profileSearchIndex: _digests, ...safeProfile } =
       profile;
+    /* The Student/Employee status lives in `affiliation.person_type`; the
+       `personal` block it used to sit in was stripped, so without this the
+       pages (which read `personal.currentStatus`) got a blank status, and a
+       saved change looked as if it had not been recorded. */
+    const personal = overlay(profile.personal, revealed?.personal);
+    const personType = profile.affiliation?.person_type;
+    if (personType) personal.currentStatus = personType;
+
     const data = {
       ...safeProfile,
-      personal: overlay(profile.personal, revealed?.personal),
+      personal,
       gadData: overlay(profile.gadData, revealed?.gadData),
       contact: overlay(profile.contact, revealed?.contact),
       masked: false,
