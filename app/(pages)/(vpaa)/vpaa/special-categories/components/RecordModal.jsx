@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiDownload, FiExternalLink, FiFileText, FiInfo, FiPaperclip, FiTrash2 } from "react-icons/fi";
+import {
+  FiAlertTriangle,
+  FiCheckCircle,
+  FiDownload,
+  FiExternalLink,
+  FiFileText,
+  FiInfo,
+  FiLoader,
+  FiPaperclip,
+  FiTrash2,
+  FiXCircle,
+} from "react-icons/fi";
 import { useFileUploads } from "@/hooks/useFileUploads";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
@@ -23,7 +34,7 @@ import {
   isComplete,
 } from "@/data/lib/specialCategories";
 import { fetchJson } from "../../student-status/lib/vpaaShared";
-import { fileUrl } from "../lib/categoryShared";
+import { CATEGORY_SHORT, fileUrl, statusBadge } from "../lib/categoryShared";
 
 /* Walk-in: the VPAA office records a student's categories directly, after
    seeing the documents in person. It counts as approved at once. */
@@ -44,6 +55,7 @@ export default function RecordModal({ open, schoolYears, defaultSchoolYear, onCl
   const [remarks, setRemarks] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [lookup, setLookup] = useState({ status: "idle", data: null, message: "" });
   /* Scans of what the student brought; uploaded now, saved with the record.
      Closing without saving deletes them. */
   const [documents, setDocuments] = useState([]);
@@ -59,10 +71,49 @@ export default function RecordModal({ open, schoolYears, defaultSchoolYear, onCl
     setAnswers(blankAnswers());
     setRemarks("");
     setError("");
+    setLookup({ status: "idle", data: null, message: "" });
     setDocuments([]);
     uploads.startSession([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  /* Live verification of the typed Student ID for the chosen academic year:
+     shows masked identity + college and warns before overwriting an existing
+     declaration. */
+  useEffect(() => {
+    if (!open) return;
+    const sid = studentId.trim();
+    if (!sid || sid.length < 3 || !schoolYear) {
+      setLookup({ status: "idle", data: null, message: "" });
+      return;
+    }
+    let cancelled = false;
+    setLookup((prev) => ({ status: "loading", data: prev.data, message: "" }));
+    const timer = setTimeout(() => {
+      const qs = new URLSearchParams({ student_id: sid, school_year: schoolYear });
+      fetchJson(`/api/vpaa/special-categories/lookup?${qs}`)
+        .then((res) => {
+          if (cancelled) return;
+          if (res?.found) {
+            setLookup({ status: "found", data: res, message: "" });
+          } else {
+            setLookup({
+              status: "not_found",
+              data: res || null,
+              message: res?.message || `No student ${sid} found for AY ${schoolYear}.`,
+            });
+          }
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setLookup({ status: "error", data: null, message: err?.message || "Lookup failed." });
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, studentId, schoolYear]);
 
   const close = async () => {
     if (saving) return;
@@ -107,8 +158,16 @@ export default function RecordModal({ open, schoolYears, defaultSchoolYear, onCl
   const dependentsInvalid =
     answers.soloParent === "yes" && answers.num_dependents !== "" && !/^\d{1,2}$/.test(answers.num_dependents);
   const pwdTypeMissing = answers.pwd === "yes" && !answers.pwd_type;
+  const lookupBlocking = lookup.status === "loading" || lookup.status === "not_found";
+  const existingDecl = lookup.status === "found" ? lookup.data?.existing || null : null;
+  const matchedStudent = lookup.status === "found" ? lookup.data?.student || null : null;
   const canSave =
-    studentId.trim() && schoolYear && isComplete(answers) && !dependentsInvalid && !pwdTypeMissing;
+    studentId.trim() &&
+    schoolYear &&
+    isComplete(answers) &&
+    !dependentsInvalid &&
+    !pwdTypeMissing &&
+    !lookupBlocking;
 
   const save = async (e) => {
     e.preventDefault();
@@ -156,7 +215,7 @@ export default function RecordModal({ open, schoolYears, defaultSchoolYear, onCl
             Cancel
           </Button>
           <Button type="submit" form="sc-record" loading={saving} disabled={!canSave || uploads.isUploading}>
-            Record as approved
+            {existingDecl ? "Replace & approve" : "Record as approved"}
           </Button>
         </>
       }
@@ -206,6 +265,85 @@ export default function RecordModal({ open, schoolYears, defaultSchoolYear, onCl
             </select>
           </div>
         </div>
+
+        {/* Live Student ID verification banner */}
+        {lookup.status === "loading" && (
+          <div className="flex items-center gap-2 rounded-lg border border-line-subtle bg-subtle px-3 py-2 text-xs text-fg-muted">
+            <FiLoader className="animate-spin shrink-0" aria-hidden="true" />
+            <span>Checking student ID for AY {schoolYear}…</span>
+          </div>
+        )}
+
+        {lookup.status === "not_found" && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-danger-border bg-danger-subtle px-3 py-2.5 text-xs text-danger"
+          >
+            <FiXCircle className="mt-0.5 shrink-0 text-sm" aria-hidden="true" />
+            <span>{lookup.message}</span>
+          </div>
+        )}
+
+        {lookup.status === "found" && matchedStudent && (
+          <div
+            className={`rounded-xl border p-3 text-xs space-y-2 ${
+              existingDecl
+                ? "border-warning-border bg-warning-subtle/60"
+                : "border-success-border bg-success-subtle/50"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <FiCheckCircle
+                  className={`shrink-0 text-sm ${existingDecl ? "text-warning" : "text-success"}`}
+                  aria-hidden="true"
+                />
+                <span className="font-semibold text-fg truncate">
+                  {matchedStudent.name}
+                </span>
+                <span className="text-fg-muted tabular-nums">({matchedStudent.student_id})</span>
+              </div>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  existingDecl
+                    ? "bg-warning-subtle text-warning"
+                    : "bg-success-subtle text-success"
+                }`}
+              >
+                {existingDecl ? "Existing declaration" : "Verified · New record"}
+              </span>
+            </div>
+
+            {(matchedStudent.college || matchedStudent.course || matchedStudent.year_level) && (
+              <p className="text-fg-3">
+                {[matchedStudent.college, matchedStudent.course, matchedStudent.year_level]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+
+            {existingDecl && (
+              <div className="flex items-start gap-2 rounded-lg border border-warning-border/80 bg-white/80 px-2.5 py-2 text-warning">
+                <FiAlertTriangle className="mt-0.5 shrink-0 text-sm" aria-hidden="true" />
+                <div className="space-y-1 min-w-0">
+                  <p className="font-semibold">
+                    Already has a {statusBadge(existingDecl.status).label.toLowerCase()} declaration for AY {schoolYear}.
+                  </p>
+                  <p className="text-fg-3">
+                    {existingDecl.declared?.length > 0
+                      ? `Declared: ${existingDecl.declared.map((k) => CATEGORY_SHORT[k] || k).join(", ")}`
+                      : "Declared: None"}
+                    {existingDecl.doc_count > 0 ? ` · ${existingDecl.doc_count} attached doc${existingDecl.doc_count === 1 ? "" : "s"}` : ""}
+                    {existingDecl.has_pwd_form ? " · PWD Form encoded" : ""}
+                  </p>
+                  <p className="text-fg-muted">
+                    Saving will replace this declaration (existing documents for categories kept as Yes are preserved).
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <fieldset className="space-y-3 border-t border-line-subtle pt-4">
           <legend className="text-sm font-semibold text-fg">Categories</legend>

@@ -254,13 +254,19 @@ export default function VpaaDashboard() {
         </section>
       </div>
 
-      <SpecialCategoriesCard schoolYear={term ? parseTermKey(term).school_year : ""} />
+      <SpecialCategoriesCard
+        schoolYear={term ? parseTermKey(term).school_year : ""}
+        college={college}
+      />
 
-      <p className="text-sm">
+      <div className="flex flex-wrap items-center gap-5 text-sm">
         <Link href="/vpaa/student-status" className="font-medium text-secondary-700 hover:underline">
           Record or update student statuses
         </Link>
-      </p>
+        <Link href="/vpaa/reports" className="font-medium text-secondary-700 hover:underline">
+          Open VPAA Reports (PDF &amp; CSV)
+        </Link>
+      </div>
     </div>
   );
 }

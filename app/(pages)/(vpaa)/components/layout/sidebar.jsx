@@ -6,6 +6,7 @@ import LogoutConfirmModal from "@/components/layout/LogoutConfirmModal";
 import useMyProfile from "@/data/lib/useMyProfile";
 import {
   FaBars,
+  FaChartBar,
   FaHome,
   FaCog,
   FaUserGraduate,
@@ -52,6 +53,11 @@ export default function Sidebar({ open, setOpen }) {
       name: "Special Categories",
       href: "/vpaa/special-categories",
       icon: <FaUserCheck size={16} />,
+    },
+    {
+      name: "Reports",
+      href: "/vpaa/reports",
+      icon: <FaChartBar size={16} />,
     },
   ];
 

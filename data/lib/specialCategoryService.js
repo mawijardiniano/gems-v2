@@ -551,6 +551,97 @@ export async function review({ id, decision, remarks, req, user }) {
   return { declaration: await declarationOut(updated, { forVpaa: true, name: (await maskedNameMap([doc.profile_id])).get(String(doc.profile_id)) }) };
 }
 
+/* Shared student resolution for a given Student ID and Academic Year.
+   Checks ProfileTerm first, then falls back to GemsProfile (person_type Student). */
+async function resolveStudentForYear(sid, year) {
+  let terms = await ProfileTerm.find({ school_year: year, [`${ACAD}.student_id`]: sid })
+    .select(`profile_id semester ${ACAD}`)
+    .lean();
+  if (!terms.length) {
+    terms = await GemsProfile.find({ "affiliation.person_type": "Student", [`${ACAD}.student_id`]: sid })
+      .select(ACAD)
+      .lean();
+    terms = terms.map((p) => ({ profile_id: p._id, affiliation: p.affiliation }));
+  }
+  const profileIds = [...new Set(terms.map((t) => String(t.profile_id)))];
+  if (!profileIds.length) return { status: "not_found" };
+  if (profileIds.length > 1) return { status: "conflict", count: profileIds.length };
+  return {
+    status: "ok",
+    profileId: new mongoose.Types.ObjectId(profileIds[0]),
+    acad: terms[0].affiliation?.academic_information || {},
+  };
+}
+
+/**
+ * Live walk-in lookup for VPAA: verifies a Student ID for the chosen academic
+ * year, returns masked identity + college/course/year, and warns if a
+ * reviewable (non-draft) declaration already exists for that year.
+ */
+export async function lookupWalkInStudent({ student_id, school_year } = {}) {
+  const sid = str(student_id);
+  const year = str(school_year);
+  if (!sid) throw new SpecialCategoryInputError("Enter a student ID.");
+  if (!YEAR_RE.test(year)) throw new SpecialCategoryInputError("Choose the academic year.");
+
+  const resolved = await resolveStudentForYear(sid, year);
+  if (resolved.status === "not_found") {
+    return {
+      found: false,
+      conflict: false,
+      message: `No student ${sid} is enrolled in AY ${year}.`,
+      student: null,
+      existing: null,
+    };
+  }
+  if (resolved.status === "conflict") {
+    return {
+      found: false,
+      conflict: true,
+      message: `More than one profile has student ID ${sid} in AY ${year}. Fix the records first.`,
+      student: null,
+      existing: null,
+    };
+  }
+
+  const { profileId, acad } = resolved;
+  const [names, existing] = await Promise.all([
+    maskedNameMap([profileId]),
+    Declaration.findOne({ profile_id: profileId, school_year: year })
+      .select("status answers_enc pwd_form_enc documents recorded_directly reviewed_at submitted_at updatedAt")
+      .lean(),
+  ]);
+
+  let existingSummary = null;
+  /* Student drafts remain private and are never disclosed to the VPAA. */
+  if (existing && REVIEWABLE.includes(existing.status)) {
+    const existingAnswers = readAnswers(existing);
+    existingSummary = {
+      id: String(existing._id),
+      status: existing.status,
+      declared: declaredCategories(existingAnswers),
+      doc_count: (existing.documents || []).length,
+      has_pwd_form: existingAnswers.pwd === "yes" && Boolean(existing.pwd_form_enc),
+      recorded_directly: Boolean(existing.recorded_directly),
+      updated_at: existing.reviewed_at || existing.submitted_at || existing.updatedAt || null,
+    };
+  }
+
+  return {
+    found: true,
+    conflict: false,
+    message: "",
+    student: {
+      student_id: sid,
+      name: names.get(String(profileId)) || "—",
+      college: acad.college || "",
+      course: acad.course || "",
+      year_level: acad.year_level || "",
+    },
+    existing: existingSummary,
+  };
+}
+
 /** A walk-in: the VPAA records the answers directly; they count as approved. */
 export async function recordDirect({ student_id, school_year, answers, remarks, documents, pwd_form, req, user }) {
   const sid = str(student_id);
@@ -563,24 +654,12 @@ export async function recordDirect({ student_id, school_year, answers, remarks, 
   if (note.length > REMARKS_MAX)
     throw new SpecialCategoryInputError(`Remarks must be at most ${REMARKS_MAX} characters.`);
 
-  let terms = await ProfileTerm.find({ school_year: year, [`${ACAD}.student_id`]: sid })
-    .select(`profile_id semester ${ACAD}`)
-    .lean();
-  /* Same fallback as the student side: no term record for the year, so the
-     student profile carrying that ID. */
-  if (!terms.length) {
-    terms = await GemsProfile.find({ "affiliation.person_type": "Student", [`${ACAD}.student_id`]: sid })
-      .select(ACAD)
-      .lean();
-    terms = terms.map((p) => ({ profile_id: p._id, affiliation: p.affiliation }));
-  }
-  const profileIds = [...new Set(terms.map((t) => String(t.profile_id)))];
-  if (!profileIds.length)
+  const resolved = await resolveStudentForYear(sid, year);
+  if (resolved.status === "not_found")
     throw new SpecialCategoryInputError(`No student ${sid} is enrolled in ${year}.`, 404);
-  if (profileIds.length > 1)
+  if (resolved.status === "conflict")
     throw new SpecialCategoryInputError(`More than one profile has student ID ${sid} in ${year}. Fix the records first.`, 409);
-  const profileId = new mongoose.Types.ObjectId(profileIds[0]);
-  const acad = terms[0].affiliation?.academic_information || {};
+  const { profileId, acad } = resolved;
   const owner = await UserAuth.findOne({ personal_info_id: profileId }).select("_id").lean();
 
   /* Scans the VPAA office attaches (uploaded by this VPAA account) join the
@@ -700,32 +779,125 @@ export async function savePwdForm({ id, pwdForm, req, user }) {
   };
 }
 
-/** Dashboard counts for an academic year: approved answers only. */
-export async function categorySummary({ school_year } = {}) {
+const SUMMARY_BATCH = 1000;
+
+/**
+ * Dashboard counts and aggregate breakdowns for an academic year (approved
+ * answers only, strictly counts-only — never exposes individual identities).
+ */
+export async function categorySummary({ school_year, college } = {}) {
   let year = str(school_year);
   if (!year) year = (await activeTerm())?.school_year || "";
+  const collegeFilter = str(college);
+
   const query = { status: { $in: REVIEWABLE } };
   if (year) query.school_year = year;
+  if (collegeFilter) {
+    query.college =
+      collegeFilter === "Not specified"
+        ? { $in: ["", null, "Not specified"] }
+        : collegeFilter;
+  }
 
-  const docs = await Declaration.find(query).select("status answers_enc").lean();
+  const docs = await Declaration.find(query)
+    .select("profile_id status college answers_enc pwd_form_enc")
+    .lean();
+
   const approved = Object.fromEntries(CATEGORY_KEYS.map((k) => [k, 0]));
+  const bySexMap = Object.fromEntries(
+    CATEGORY_KEYS.map((k) => [k, { key: k, label: CATEGORY_LABELS[k], total: 0, female: 0, male: 0, unknown: 0 }]),
+  );
+  const byCollegeMap = new Map();
+  const byPwdTypeMap = new Map();
+
   let pending = 0;
   let rejected = 0;
   let approvedDeclarations = 0;
+  let pwdFormsEncoded = 0;
+  const approvedDocs = [];
+
   for (const d of docs) {
     if (d.status === "submitted") pending += 1;
     else if (d.status === "rejected") rejected += 1;
     else if (d.status === "approved") {
       approvedDeclarations += 1;
-      for (const key of declaredCategories(readAnswers(d))) approved[key] += 1;
+      approvedDocs.push({ doc: d, answers: readAnswers(d) });
     }
   }
+
+  /* Load sexAtBirth in batches strictly for aggregate counts. */
+  const sexByProfileId = new Map();
+  if (approvedDocs.length > 0) {
+    const profileIds = [...new Set(approvedDocs.map(({ doc }) => String(doc.profile_id)))];
+    const profiles = await GemsProfile.find({ _id: { $in: profileIds } })
+      .select("vaultRef")
+      .lean();
+    const refs = [...new Set(profiles.map((p) => p.vaultRef).filter(Boolean))];
+    const pii = new Map();
+    for (let i = 0; i < refs.length; i += SUMMARY_BATCH) {
+      const part = await loadDecryptedPiiBatch(refs.slice(i, i + SUMMARY_BATCH), {
+        fields: ["sexAtBirth"],
+      });
+      for (const [k, v] of part) pii.set(k, v);
+    }
+    for (const p of profiles) {
+      const rawSex = String(pii.get(p.vaultRef)?.sexAtBirth || "").trim().toLowerCase();
+      const sexKey = rawSex === "female" ? "female" : rawSex === "male" ? "male" : "unknown";
+      sexByProfileId.set(String(p._id), sexKey);
+    }
+  }
+
+  for (const { doc, answers } of approvedDocs) {
+    const declared = declaredCategories(answers);
+    const sexKey = sexByProfileId.get(String(doc.profile_id)) || "unknown";
+    const colName = str(doc.college) || "Not specified";
+
+    if (!byCollegeMap.has(colName)) {
+      byCollegeMap.set(colName, {
+        college: colName,
+        total: 0,
+        ...Object.fromEntries(CATEGORY_KEYS.map((k) => [k, 0])),
+      });
+    }
+    const colRow = byCollegeMap.get(colName);
+    colRow.total += 1;
+
+    for (const key of declared) {
+      approved[key] += 1;
+      colRow[key] += 1;
+      bySexMap[key].total += 1;
+      bySexMap[key][sexKey] += 1;
+    }
+
+    if (answers.pwd === "yes") {
+      if (doc.pwd_form_enc) pwdFormsEncoded += 1;
+      const typeLabel = str(answers.pwd_type) || "Not specified";
+      if (!byPwdTypeMap.has(typeLabel)) {
+        byPwdTypeMap.set(typeLabel, { type: typeLabel, total: 0, female: 0, male: 0, unknown: 0 });
+      }
+      const typeRow = byPwdTypeMap.get(typeLabel);
+      typeRow.total += 1;
+      typeRow[sexKey] += 1;
+    }
+  }
+
+  const byCollege = [...byCollegeMap.values()].sort((a, b) => a.college.localeCompare(b.college));
+  const bySex = CATEGORY_KEYS.map((k) => bySexMap[k]);
+  const byPwdType = [...byPwdTypeMap.values()].sort(
+    (a, b) => b.total - a.total || a.type.localeCompare(b.type),
+  );
+
   return {
     school_year: year,
+    college: collegeFilter,
     pending,
     rejected,
     approvedDeclarations,
+    pwdFormsEncoded,
     approved,
+    byCollege,
+    bySex,
+    byPwdType,
     labels: CATEGORY_LABELS,
   };
 }
