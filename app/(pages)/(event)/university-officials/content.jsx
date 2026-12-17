@@ -13,22 +13,16 @@ import {
   FaChevronDown,
   FaChevronRight,
   FaExclamationTriangle,
-  FaCheckCircle,
   FaBuilding,
   FaMapMarkerAlt,
   FaGraduationCap,
-  FaUserPlus,
-  FaBan,
   FaCog,
   FaHistory,
   FaSitemap,
-  FaUsers,
   FaLink,
   FaExchangeAlt,
 } from "react-icons/fa";
 import { createPortal } from "react-dom";
-import { useDialog } from "@/hooks/useDialog";
-import { useConfirm } from "@/components/ui/useConfirm";
 import Link from "next/link";
 import { HEADERS } from "@/data/lib/universityOfficialsConstants";
 import {
@@ -49,6 +43,8 @@ import SeatHistoryPanel from "../components/SeatHistoryPanel";
 import PersonSearchField from "../components/PersonSearchField";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
+import RowActionsMenu from "@/components/ui/RowActionsMenu";
+import ActionToast, { useActionToast } from "@/components/ActionToast";
 import OrgMemosCard from "../components/OrgMemosCard";
 import { DownloadMenu, QuickReportsMenu } from "../components/OrgExportMenus";
 import { canViewGpbReports } from "@/data/lib/roleAccess";
@@ -155,8 +151,7 @@ function MemoDateFields({
   required = false,
   fillDate = memoDay,
 }) {
-  const field =
-    "w-full px-3 py-2.5 text-sm border border-line rounded-lg focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none transition bg-white";
+  const field = "input";
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
@@ -411,7 +406,7 @@ function OfficeSelect({
             }
             onChange(e.target.value);
           }}
-          className="flex-1 min-w-0 px-3 py-2.5 text-sm border border-line rounded-lg focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none transition bg-white"
+          className="input flex-1 min-w-0"
         >
           <option value="">Select office / group</option>
           {options.map((office) => (
@@ -517,8 +512,7 @@ function OfficialModal({
   officeBusy,
   memos,
 }) {
-  const titleId = useId();
-  const dialogRef = useDialog(onClose);
+  const formId = useId();
 
   if (!open) return null;
 
@@ -528,251 +522,226 @@ function OfficialModal({
   const isReplace = mode === "replace";
   const seatFixed = isEdit || isReplace;
 
+  const title = isEdit
+    ? "Edit Official"
+    : isReplace
+      ? "Replace Holder"
+      : "Assign Official";
+  const description = isEdit
+    ? "Correct the name, status or start. For a new holder, use Replace."
+    : isReplace
+      ? "The current holder's term ends the day before the new holder starts."
+      : "Pick a seat from the MarSU chart, then the person who fills it";
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden animate-scale-in"
+    <Modal
+      open={open}
+      onClose={onClose}
+      busy={loading}
+      size="lg"
+      title={title}
+      description={description}
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            type="button"
+            onClick={onClose}
+            disabled={loading}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            disabled={loading}
+          >
+            {loading
+              ? "Saving..."
+              : isEdit
+                ? "Save Changes"
+                : isReplace
+                  ? "Replace Holder"
+                  : "Assign Official"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={onSubmit}
+        className="max-h-[68vh] overflow-y-auto pr-1 space-y-5"
       >
-        <div className="px-6 py-5 border-b border-line-subtle">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-secondary-500 to-secondary-600 flex items-center justify-center shadow-sm">
-                {isEdit ? (
-                  <FaEdit className="h-4 w-4 text-white" />
-                ) : isReplace ? (
-                  <FaExchangeAlt className="h-4 w-4 text-white" />
-                ) : (
-                  <FaUserPlus className="h-4 w-4 text-white" />
-                )}
-              </div>
-              <div>
-                <h2 id={titleId} className="text-base font-semibold text-fg">
-                  {isEdit
-                    ? "Edit Official"
-                    : isReplace
-                      ? "Replace Holder"
-                      : "Assign Official"}
-                </h2>
-                <p className="text-xs text-fg-muted">
-                  {isEdit
-                    ? "Correct the name, status or start. For a new holder, use Replace."
-                    : isReplace
-                      ? "The current holder's term ends the day before the new holder starts."
-                      : "Pick a seat from the MarSU chart, then the person who fills it"}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={onClose}
-              className="touch-target h-8 w-8 rounded-lg flex items-center justify-center text-fg-muted hover:text-fg-4 hover:bg-muted transition"
-            >
-              <FaTimes className="h-4 w-4" />
-            </button>
+        {error && (
+          <div className="flex items-center gap-2.5 rounded-xl bg-danger-subtle border border-danger-border px-4 py-3 text-sm text-danger">
+            <FaExclamationTriangle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
           </div>
-        </div>
+        )}
 
-        <form onSubmit={onSubmit} className="p-6 space-y-5">
-          {error && (
-            <div className="flex items-center gap-2.5 rounded-xl bg-danger-subtle border border-danger-border px-4 py-3 text-sm text-danger">
-              <FaExclamationTriangle className="h-4 w-4 shrink-0" />
-              <span>{error}</span>
+        {seatFixed ? (
+          <div>
+            <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
+              Seat
+            </label>
+            <div className="w-full px-3.5 py-2.5 text-sm border border-line rounded-xl bg-subtle text-fg-3">
+              {form.name || ""}
             </div>
-          )}
-
-          {seatFixed ? (
+            <p className="mt-1.5 text-xs text-fg-muted">
+              {form.header}
+              {isReplace && form.currentHolder
+                ? ` · Current holder: ${form.currentHolder}`
+                : ""}
+            </p>
+          </div>
+        ) : (
+          <>
             <div>
               <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-                Seat
+                Office / Group
               </label>
-              <div className="w-full px-3 py-2.5 text-sm border border-line rounded-lg bg-subtle text-fg-3">
-                {form.name || ""}
-              </div>
-              <p className="mt-1.5 text-xs text-fg-muted">
-                {form.header}
-                {isReplace && form.currentHolder
-                  ? ` · Current holder: ${form.currentHolder}`
-                  : ""}
-              </p>
+              <OfficeSelect
+                offices={offices || []}
+                value={form.header}
+                onChange={(header) => onFormChange("header", header)}
+                includeInactive={includeInactiveOffices}
+                onToggleInactive={onToggleInactiveOffices}
+                onAddOffice={onAddOffice}
+                canAddOffice={canAddOffice}
+                busy={officeBusy}
+              />
+              {assignedCounts && form.header ? (
+                <p className="mt-1.5 text-xs text-fg-muted">
+                  {assignedCounts.map[form.header] || 0} assigned official
+                  {(assignedCounts.map[form.header] || 0) === 1 ? "" : "s"}{" "}
+                  already in this office.
+                </p>
+              ) : null}
             </div>
-          ) : (
-            <>
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-                  Office / Group
-                </label>
-                <OfficeSelect
-                  offices={offices || []}
-                  value={form.header}
-                  onChange={(header) => onFormChange("header", header)}
-                  includeInactive={includeInactiveOffices}
-                  onToggleInactive={onToggleInactiveOffices}
-                  onAddOffice={onAddOffice}
-                  canAddOffice={canAddOffice}
-                  busy={officeBusy}
-                />
-                {assignedCounts && form.header ? (
-                  <p className="mt-1.5 text-xs text-fg-muted">
-                    {assignedCounts.map[form.header] || 0} assigned official
-                    {(assignedCounts.map[form.header] || 0) === 1
-                      ? ""
-                      : "s"}{" "}
-                    already in this office.
-                  </p>
-                ) : null}
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-                  Seat (type manually)
-                </label>
-                <input
-                  type="text"
-                  list="official-seat-suggestions"
-                  value={form.name || ""}
-                  onChange={(e) => onFormChange("name", e.target.value)}
-                  required
-                  disabled={!form.header}
-                  placeholder="e.g. Secretary of the University and of the Board of Regents"
-                  className="w-full px-3 py-2.5 text-sm border border-line rounded-lg focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none transition bg-white disabled:bg-subtle disabled:text-fg-disabled"
-                />
-                <datalist id="official-seat-suggestions">
-                  {(positionSuggestions || []).map((p) => (
-                    <option key={p} value={p} />
-                  ))}
-                </datalist>
-              </div>
-            </>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-              {isReplace ? "New holder" : "Official"} (search an employee or type a name)
-            </label>
-            <PersonSearchField
-              value={form.official_text}
-              onChange={(name) => onFormChange("official_text", name)}
-              onPick={(person) => {
-                onFormChange("sex", normalizeOfficialSex(person?.sex));
-                /* Picking a search result links the person to that profile;
-                   typing a name never does. */
-                if (person?.gemsPublicId) {
-                  onFormChange("profileRef", person.gemsPublicId);
-                }
-              }}
-              autoFocus={isEdit}
-            />
-            <LinkLine form={form} onUnlink={() => onFormChange("profileRef", null)} />
-          </div>
-
-          {/* Stored on the person, so changing it here changes it on every
-              seat they hold. Pre-filled when an employee is picked from the
-              search; always editable for typed names. */}
-          <fieldset>
-            <legend className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-              Sex
-            </legend>
-            <div className="flex flex-wrap gap-2">
-              {OFFICIAL_SEX_VALUES.map((value) => {
-                const checked = (form.sex || "unspecified") === value;
-                return (
-                  <label
-                    key={value}
-                    className={`touch-target inline-flex items-center gap-2 px-3 py-2 text-sm rounded-lg border cursor-pointer transition ${
-                      checked
-                        ? "border-secondary-500 bg-secondary-50 text-secondary-700"
-                        : "border-line text-fg-3 hover:bg-subtle"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="official-sex"
-                      value={value}
-                      checked={checked}
-                      onChange={() => onFormChange("sex", value)}
-                      className="accent-secondary-600"
-                    />
-                    {OFFICIAL_SEX_LABELS[value]}
-                  </label>
-                );
-              })}
+            <div>
+              <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
+                Seat (type manually)
+              </label>
+              <input
+                type="text"
+                list="official-seat-suggestions"
+                value={form.name || ""}
+                onChange={(e) => onFormChange("name", e.target.value)}
+                required
+                disabled={!form.header}
+                placeholder="e.g. Secretary of the University and of the Board of Regents"
+                className="input"
+              />
+              <datalist id="official-seat-suggestions">
+                {(positionSuggestions || []).map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
             </div>
-          </fieldset>
+          </>
+        )}
 
-          {/* How the seat is held, not who holds it. Only the three statuses
-              that carry data are offered: `interim` is in the schema enum but
-              has no rows and nothing in the app reads it, so offering it would
-              invent vocabulary the data does not have. Whether an acting or
-              concurrent designation can be filed on a seat that already has a
-              substantive holder is enforced server-side, not here. */}
-          <div>
-            <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-              Status
-            </label>
-            <select
-              value={form.status || "substantive"}
-              onChange={(e) => onFormChange("status", e.target.value)}
-              className="w-full px-3 py-2.5 text-sm border border-line rounded-lg focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none transition bg-white"
-            >
-              <option value="substantive">Substantive — regular holder</option>
-              <option value="acting">Acting — temporary designation</option>
-              <option value="concurrent">
-                Concurrent — holds a second seat
-              </option>
-            </select>
-          </div>
-
-          {/* When the designation took effect, and the memo behind it. */}
-          <MemoDateFields
-            idPrefix="official-start"
-            memos={memos}
-            memoId={form.issuance_id}
-            date={form.startDate}
-            onChange={(patch) => {
-              if ("issuance_id" in patch) onFormChange("issuance_id", patch.issuance_id);
-              if ("date" in patch) onFormChange("startDate", patch.date);
+        <div>
+          <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
+            {isReplace ? "New holder" : "Official"} (search an employee or type a name)
+          </label>
+          <PersonSearchField
+            value={form.official_text}
+            onChange={(name) => onFormChange("official_text", name)}
+            onPick={(person) => {
+              onFormChange("sex", normalizeOfficialSex(person?.sex));
+              /* Picking a search result links the person to that profile;
+                 typing a name never does. */
+              if (person?.gemsPublicId) {
+                onFormChange("profileRef", person.gemsPublicId);
+              }
             }}
-            dateLabel={isEdit ? "Started" : "Starts"}
-            required={isReplace}
-            hint={
-              isReplace
-                ? "Pick the memo, or enter the day the new holder starts."
-                : isEdit
-                  ? "Correct the start date or the memo that designated this holder."
-                  : "Leave both blank to start the term when the academic year opened (August 1)."
-            }
+            autoFocus={isEdit}
           />
+          <LinkLine form={form} onUnlink={() => onFormChange("profileRef", null)} />
+        </div>
 
-          <div className="flex justify-end gap-3 pt-2 border-t border-line-subtle">
-            <Button
-              variant="secondary"
-              type="button"
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              disabled={loading}
-            >
-              {loading
-                ? "Saving..."
-                : isEdit
-                  ? "Save Changes"
-                  : isReplace
-                    ? "Replace Holder"
-                    : "Assign Official"}
-            </Button>
+        {/* Stored on the person, so changing it here changes it on every
+            seat they hold. Pre-filled when an employee is picked from the
+            search; always editable for typed names. */}
+        <fieldset>
+          <legend className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
+            Sex
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {OFFICIAL_SEX_VALUES.map((value) => {
+              const checked = (form.sex || "unspecified") === value;
+              return (
+                <label
+                  key={value}
+                  className={`touch-target inline-flex items-center gap-2 px-3 py-2 text-sm rounded-xl border cursor-pointer transition ${
+                    checked
+                      ? "border-secondary-500 bg-secondary-50 text-secondary-700"
+                      : "border-line text-fg-3 hover:bg-subtle"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="official-sex"
+                    value={value}
+                    checked={checked}
+                    onChange={() => onFormChange("sex", value)}
+                    className="accent-secondary-600"
+                  />
+                  {OFFICIAL_SEX_LABELS[value]}
+                </label>
+              );
+            })}
           </div>
-        </form>
-      </div>
-    </div>
+        </fieldset>
+
+        {/* How the seat is held, not who holds it. Only the three statuses
+            that carry data are offered: `interim` is in the schema enum but
+            has no rows and nothing in the app reads it, so offering it would
+            invent vocabulary the data does not have. Whether an acting or
+            concurrent designation can be filed on a seat that already has a
+            substantive holder is enforced server-side, not here. */}
+        <div>
+          <label className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
+            Status
+          </label>
+          <select
+            value={form.status || "substantive"}
+            onChange={(e) => onFormChange("status", e.target.value)}
+            className="input"
+          >
+            <option value="substantive">Substantive — regular holder</option>
+            <option value="acting">Acting — temporary designation</option>
+            <option value="concurrent">
+              Concurrent — holds a second seat
+            </option>
+          </select>
+        </div>
+
+        {/* When the designation took effect, and the memo behind it. */}
+        <MemoDateFields
+          idPrefix="official-start"
+          memos={memos}
+          memoId={form.issuance_id}
+          date={form.startDate}
+          onChange={(patch) => {
+            if ("issuance_id" in patch) onFormChange("issuance_id", patch.issuance_id);
+            if ("date" in patch) onFormChange("startDate", patch.date);
+          }}
+          dateLabel={isEdit ? "Started" : "Starts"}
+          required={isReplace}
+          hint={
+            isReplace
+              ? "Pick the memo, or enter the day the new holder starts."
+              : isEdit
+                ? "Correct the start date or the memo that designated this holder."
+                : "Leave both blank to start the term when the academic year opened (August 1)."
+          }
+        />
+      </form>
+    </Modal>
   );
 }
 
@@ -786,8 +755,7 @@ function OfficialModal({
  * year's chart at all (a term that began this year is removed).
  */
 function VacateModal({ open, official, academicYear, memos, onClose, onSubmit, loading, error }) {
-  const titleId = useId();
-  const dialogRef = useDialog(onClose);
+  const formId = useId();
   const [mode, setMode] = useState("dated");
   const [memoId, setMemoId] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -813,7 +781,7 @@ function VacateModal({ open, official, academicYear, memos, onClose, onSubmit, l
 
   const option = (value, label, detail) => (
     <label
-      className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition ${
+      className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
         mode === value
           ? "border-secondary-500 bg-secondary-50"
           : "border-line hover:bg-subtle"
@@ -835,82 +803,74 @@ function VacateModal({ open, official, academicYear, memos, onClose, onSubmit, l
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden animate-scale-in"
-      >
-        <div className="px-6 py-5 border-b border-line-subtle flex items-center justify-between">
-          <div>
-            <h2 id={titleId} className="text-base font-semibold text-fg">
-              Vacate &ldquo;{official.name}&rdquo;
-            </h2>
-            <p className="text-xs text-fg-muted">
-              {getOfficialPersonName(official.official_text)} leaves the seat. It
-              can be assigned again later.
-            </p>
-          </div>
-          <button
+    <Modal
+      open={open}
+      onClose={onClose}
+      busy={loading}
+      size="lg"
+      title={`Vacate “${official.name}”`}
+      description={`${getOfficialPersonName(official.official_text)} leaves the seat. It can be assigned again later.`}
+      footer={
+        <>
+          <Button
+            variant="secondary"
             type="button"
-            aria-label="Close"
             onClick={onClose}
-            className="touch-target h-8 w-8 rounded-lg flex items-center justify-center text-fg-muted hover:text-fg-4 hover:bg-muted transition"
+            disabled={loading}
           >
-            <FaTimes className="h-4 w-4" />
-          </button>
-        </div>
-        <form onSubmit={submit} className="p-6 space-y-4">
-          {error && (
-            <div className="flex items-center gap-2.5 rounded-xl bg-danger-subtle border border-danger-border px-4 py-3 text-sm text-danger">
-              <FaExclamationTriangle className="h-4 w-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-          <fieldset className="space-y-2">
-            <legend className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
-              When did they leave?
-            </legend>
-            {option(
-              "dated",
-              "On a date",
-              "The term ends that day. They stay in the seat's history until then.",
-            )}
-            {option(
-              "before-year",
-              `Before AY ${academicYear}`,
-              "Takes them off this year's chart entirely, as if the seat was vacant when the year opened.",
-            )}
-          </fieldset>
-          {mode === "dated" && (
-            <MemoDateFields
-              idPrefix="vacate-end"
-              memos={memos}
-              memoId={memoId}
-              date={endDate}
-              onChange={(patch) => {
-                if ("issuance_id" in patch) setMemoId(patch.issuance_id || "");
-                if ("date" in patch) setEndDate(patch.date);
-              }}
-              dateLabel="Last day in the seat"
-              fillDate={(memo) => dayBeforeInput(memoDay(memo))}
-              required
-              hint="Picking a memo sets the last day to the day before it takes effect."
-            />
-          )}
-          <div className="flex justify-end gap-3 pt-2 border-t border-line-subtle">
-            <Button variant="secondary" type="button" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button variant="danger" type="submit" disabled={loading}>
-              {loading ? "Vacating..." : "Vacate"}
-            </Button>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            type="submit"
+            form={formId}
+            disabled={loading}
+          >
+            {loading ? "Vacating..." : "Vacate"}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} className="space-y-4">
+        {error && (
+          <div className="flex items-center gap-2.5 rounded-xl bg-danger-subtle border border-danger-border px-4 py-3 text-sm text-danger">
+            <FaExclamationTriangle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
           </div>
-        </form>
-      </div>
-    </div>
+        )}
+        <fieldset className="space-y-2">
+          <legend className="block text-xs font-semibold text-fg-4 mb-1.5 uppercase tracking-wider">
+            When did they leave?
+          </legend>
+          {option(
+            "dated",
+            "On a date",
+            "The term ends that day. They stay in the seat's history until then.",
+          )}
+          {option(
+            "before-year",
+            `Before AY ${academicYear}`,
+            "Takes them off this year's chart entirely, as if the seat was vacant when the year opened.",
+          )}
+        </fieldset>
+        {mode === "dated" && (
+          <MemoDateFields
+            idPrefix="vacate-end"
+            memos={memos}
+            memoId={memoId}
+            date={endDate}
+            onChange={(patch) => {
+              if ("issuance_id" in patch) setMemoId(patch.issuance_id || "");
+              if ("date" in patch) setEndDate(patch.date);
+            }}
+            dateLabel="Last day in the seat"
+            fillDate={(memo) => dayBeforeInput(memoDay(memo))}
+            required
+            hint="Picking a memo sets the last day to the day before it takes effect."
+          />
+        )}
+      </form>
+    </Modal>
   );
 }
 
@@ -920,7 +880,6 @@ function HeaderCard({
   seats,
   expanded,
   onToggle,
-  onAssign,
   onEdit,
   onVacate,
   onReplace,
@@ -942,19 +901,23 @@ function HeaderCard({
     setHistoryFor((prev) => ({ ...prev, [seatName]: !prev[seatName] }));
 
   return (
-    <div className="rounded-2xl bg-white border border-line-subtle shadow-sm overflow-hidden mb-5 transition duration-200 hover:shadow-md">
+    <div className="rounded-2xl bg-white border border-line-subtle shadow-sm mb-4 transition duration-200 hover:shadow-md">
       <button
+        type="button"
         onClick={onToggle}
-        className="w-full px-6 py-4 flex items-center justify-between hover:bg-subtle/50 transition"
+        aria-expanded={expanded}
+        className={`w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-subtle/50 transition ${
+          expanded ? "rounded-t-2xl" : "rounded-2xl"
+        }`}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div
-            className={`h-9 w-9 rounded-lg ${colorMap[color] || colorMap.blue} flex items-center justify-center`}
+            className={`h-9 w-9 rounded-xl shrink-0 ${colorMap[color] || colorMap.blue} flex items-center justify-center`}
           >
             <Icon className="h-4 w-4" />
           </div>
-          <div className="text-left">
-            <h3 className="text-sm font-semibold text-fg">{header}</h3>
+          <div className="text-left min-w-0">
+            <h3 className="text-sm font-semibold text-fg truncate">{header}</h3>
             <p className="text-xs text-fg-muted">
               {filled} assigned official{total !== 1 ? "s" : ""}
               {" · "}
@@ -966,185 +929,333 @@ function HeaderCard({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-success-subtle text-success">
-            Assigned only
-          </span>
+        <span className="shrink-0 text-fg-muted">
           {expanded ? (
-            <FaChevronDown className="h-3.5 w-3.5 text-fg-muted" />
+            <FaChevronDown className="h-3.5 w-3.5" />
           ) : (
-            <FaChevronRight className="h-3.5 w-3.5 text-fg-muted" />
+            <FaChevronRight className="h-3.5 w-3.5" />
           )}
-        </div>
+        </span>
       </button>
 
       {expanded && (
-        <div className="border-t border-line-faint overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-subtle/50 border-b border-line-subtle">
-                <th className="px-6 py-3 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                  Seat
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                  Name
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                  Sex
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                  Status
-                </th>
-                {/* Always present now: the History button lives in this column
-                    and is offered to every role. */}
-                <th className="px-6 py-3 text-right text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line-faint">
-              {seats.map((seat) => {
-                const official = seat.official;
-                const person = official
-                  ? getOfficialPersonName(
-                      official.official_text || official.official,
-                    )
-                  : "";
-                const historyOpen = !!historyFor[seat.name];
-                /* Vacant seats take the row without an `official`, so the badge
-                   is resolved from what is actually there rather than assumed. */
-                const badge = official
-                  ? STATUS_BADGE[official.status] || STATUS_BADGE.substantive
-                  : null;
-                return (
-                  <React.Fragment key={seat.key}>
-                    <tr className="hover:bg-subtle/80 transition-colors duration-150 group">
-                      <td className="px-6 py-3.5">
-                        <span className="text-sm text-fg-3">
-                          {seat.name}
+        <div className="border-t border-line-faint">
+          {/* Mobile stacked seat cards (< sm) */}
+          <div className="sm:hidden divide-y divide-line-subtle">
+            {seats.map((seat) => {
+              const official = seat.official;
+              const person = official
+                ? getOfficialPersonName(
+                    official.official_text || official.official,
+                  )
+                : "";
+              const historyOpen = !!historyFor[seat.name];
+              const badge = official
+                ? STATUS_BADGE[official.status] || STATUS_BADGE.substantive
+                : null;
+              const canMutateRow = !isCoordinator && official && !official.endDate;
+              const sexLabel =
+                official &&
+                (normalizeOfficialSex(official.sex) === "unspecified"
+                  ? "Sex not set"
+                  : OFFICIAL_SEX_LABELS[normalizeOfficialSex(official.sex)]);
+
+              return (
+                <div key={seat.key} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-fg-muted">
+                        {seat.name}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-fg">
+                          {person || "Vacant"}
                         </span>
-                      </td>
-                      <td className="px-6 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-full bg-gradient-to-br from-secondary-50 to-secondary-100 border border-secondary-200 flex items-center justify-center text-xs font-bold text-secondary-700 shrink-0">
-                            {(person[0] || "?").toUpperCase()}
-                          </div>
-                          <span className="text-sm font-medium text-fg">
-                            {person}
+                        {official?.linked && (
+                          <LinkBadge
+                            status={official.linkStatus}
+                            canUpdate={!isCoordinator}
+                            onUpdate={() => onSync(official)}
+                          />
+                        )}
+                      </div>
+                    </div>
+                    {badge ? (
+                      <span
+                        className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-full ${badge.cls}`}
+                      >
+                        {badge.label}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-xs font-medium px-2 py-0.5 rounded-full bg-muted text-fg-muted">
+                        Vacant
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
+                    {sexLabel && <span>{sexLabel}</span>}
+                    {official?.startDate && (
+                      <span>
+                        {official.endDate
+                          ? `${shortDate(official.startDate)} – ${shortDate(official.endDate)}`
+                          : `Since ${shortDate(official.startDate)}`}
+                        {official.start_memo
+                          ? ` · ${memoName(official.start_memo)}`
+                          : ""}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {canMutateRow ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onEdit(official)}
+                          className="touch-target flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg-3 bg-white border border-line rounded-lg hover:bg-subtle transition"
+                        >
+                          <FaEdit className="h-3 w-3 text-fg-muted" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onReplace(official)}
+                          className="touch-target flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-secondary-700 bg-secondary-50 border border-secondary-200 rounded-lg hover:bg-secondary-100 transition"
+                        >
+                          <FaExchangeAlt className="h-3 w-3" />
+                          Replace
+                        </button>
+                        <RowActionsMenu
+                          label={`More actions for ${seat.name}`}
+                          items={[
+                            {
+                              key: "history",
+                              label: historyOpen
+                                ? "Hide seat history"
+                                : "View seat history",
+                              icon: FaHistory,
+                              onClick: () => toggleHistory(seat.name),
+                            },
+                            {
+                              key: "vacate",
+                              label: "Vacate seat",
+                              icon: FaTrash,
+                              tone: "danger",
+                              dividerBefore: true,
+                              onClick: () => onVacate(official),
+                            },
+                          ]}
+                        />
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => toggleHistory(seat.name)}
+                        aria-expanded={historyOpen}
+                        className={`touch-target inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-lg transition ${
+                          historyOpen
+                            ? "text-fg-2 bg-muted border-line-strong"
+                            : "text-fg-4 bg-white border-line hover:bg-subtle"
+                        }`}
+                      >
+                        <FaHistory className="h-3 w-3" />
+                        {historyOpen ? "Hide history" : "Seat history"}
+                      </button>
+                    )}
+                  </div>
+
+                  {historyOpen && (
+                    <div className="rounded-xl overflow-hidden border border-line-subtle">
+                      <SeatHistoryPanel header={header} name={seat.name} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop table (>= sm) */}
+          <div className="hidden sm:block">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-subtle/60 border-b border-line-subtle">
+                  <th className="px-5 py-3 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
+                    Seat
+                  </th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
+                    Official
+                  </th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
+                    Sex
+                  </th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
+                    Status
+                  </th>
+                  <th className="px-5 py-3 text-right text-xs font-semibold text-fg-muted uppercase tracking-wider">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line-faint">
+                {seats.map((seat) => {
+                  const official = seat.official;
+                  const person = official
+                    ? getOfficialPersonName(
+                        official.official_text || official.official,
+                      )
+                    : "";
+                  const historyOpen = !!historyFor[seat.name];
+                  const badge = official
+                    ? STATUS_BADGE[official.status] || STATUS_BADGE.substantive
+                    : null;
+                  const canMutateRow = !isCoordinator && official && !official.endDate;
+
+                  return (
+                    <React.Fragment key={seat.key}>
+                      <tr className="hover:bg-subtle/70 transition-colors duration-150">
+                        <td className="px-5 py-3.5">
+                          <span className="text-sm text-fg-3">
+                            {seat.name}
                           </span>
-                          {official?.linked && (
-                            <LinkBadge
-                              status={official.linkStatus}
-                              canUpdate={!isCoordinator}
-                              onUpdate={() => onSync(official)}
-                            />
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-6 py-3.5">
-                        {official &&
-                          (normalizeOfficialSex(official.sex) ===
-                          "unspecified" ? (
-                            <span className="text-xs text-fg-muted italic whitespace-nowrap">
-                              Not set
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-secondary-50 to-secondary-100 border border-secondary-200 flex items-center justify-center text-xs font-bold text-secondary-700 shrink-0">
+                              {(person[0] || "?").toUpperCase()}
+                            </div>
+                            <span className="text-sm font-medium text-fg">
+                              {person}
                             </span>
-                          ) : (
-                            <span className="text-sm text-fg-3">
-                              {OFFICIAL_SEX_LABELS[normalizeOfficialSex(official.sex)]}
-                            </span>
-                          ))}
-                      </td>
-                      <td className="px-6 py-3.5">
-                        {badge ? (
-                          <div>
-                            <span
-                              className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.cls}`}
-                            >
-                              {badge.label}
-                            </span>
-                            {/* When this term started (and ended, for a holder
-                                who left after the day the chart is read at),
-                                and the memo behind it. */}
-                            {official.startDate && (
-                              <p className="mt-1 text-xs text-fg-muted whitespace-nowrap">
-                                {official.endDate
-                                  ? `${shortDate(official.startDate)} – ${shortDate(official.endDate)}`
-                                  : `Since ${shortDate(official.startDate)}`}
-                                {official.start_memo
-                                  ? ` · ${memoName(official.start_memo)}`
-                                  : ""}
-                              </p>
+                            {official?.linked && (
+                              <LinkBadge
+                                status={official.linkStatus}
+                                canUpdate={!isCoordinator}
+                                onUpdate={() => onSync(official)}
+                              />
                             )}
                           </div>
-                        ) : (
-                          /* The seat exists but nobody holds it. Previously every
-                             row printed "Assigned", vacancy included. */
-                          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-muted text-fg-muted">
-                            Vacant
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-6 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          {/* History is read-only, so it is offered to every role —
-                              coordinators included — and stays visible on hover
-                              rather than hiding with the edit actions. */}
-                          <button
-                            onClick={() => toggleHistory(seat.name)}
-                            aria-expanded={historyOpen}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-lg transition ${
-                              historyOpen
-                                ? "text-fg-3 bg-muted border-line-strong"
-                                : "text-fg-4 bg-white border-line hover:bg-subtle hover:border-line-strong"
-                            }`}
-                          >
-                            <FaHistory className="h-3 w-3" />
-                            {historyOpen ? "Hide" : "History"}
-                          </button>
-                          {/* A term that has already ended is history: it can
-                              be read but not edited, replaced or vacated. */}
-                          {!isCoordinator && official && !official.endDate && (
-                            <div className="inline-flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition">
-                              <button
-                                onClick={() => onReplace(official)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-secondary-700 bg-secondary-50 border border-secondary-200 rounded-lg hover:bg-secondary-100 hover:border-secondary-300 transition"
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {official &&
+                            (normalizeOfficialSex(official.sex) ===
+                            "unspecified" ? (
+                              <span className="text-xs text-fg-muted italic whitespace-nowrap">
+                                Not set
+                              </span>
+                            ) : (
+                              <span className="text-sm text-fg-3">
+                                {OFFICIAL_SEX_LABELS[normalizeOfficialSex(official.sex)]}
+                              </span>
+                            ))}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {badge ? (
+                            <div>
+                              <span
+                                className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.cls}`}
                               >
-                                <FaExchangeAlt className="h-3 w-3" />
-                                Replace
-                              </button>
-                              <button
-                                onClick={() => onEdit(official)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-secondary-700 bg-secondary-50 border border-secondary-200 rounded-lg hover:bg-secondary-100 hover:border-secondary-300 transition"
-                              >
-                                <FaEdit className="h-3 w-3" />
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => onVacate(official)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-danger bg-danger-subtle border border-danger-border rounded-lg hover:bg-red-100 hover:border-red-300 transition"
-                              >
-                                <FaTrash className="h-3 w-3" />
-                                Vacate
-                              </button>
+                                {badge.label}
+                              </span>
+                              {official.startDate && (
+                                <p className="mt-1 text-xs text-fg-muted whitespace-nowrap">
+                                  {official.endDate
+                                    ? `${shortDate(official.startDate)} – ${shortDate(official.endDate)}`
+                                    : `Since ${shortDate(official.startDate)}`}
+                                  {official.start_memo
+                                    ? ` · ${memoName(official.start_memo)}`
+                                    : ""}
+                                </p>
+                              )}
                             </div>
+                          ) : (
+                            <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-muted text-fg-muted">
+                              Vacant
+                            </span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                    {historyOpen && (
-                      <tr>
-                        {/* Mounting this is what triggers the fetch, so the trail
-                            is only ever requested for a seat actually opened. */}
-                        <td colSpan={5} className="p-0">
-                          <SeatHistoryPanel header={header} name={seat.name} />
+                        </td>
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {historyOpen && canMutateRow && (
+                              <button
+                                type="button"
+                                onClick={() => toggleHistory(seat.name)}
+                                aria-expanded="true"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-fg-3 bg-muted border border-line-strong rounded-lg hover:bg-subtle transition"
+                              >
+                                <FaHistory className="h-3 w-3" />
+                                Hide
+                              </button>
+                            )}
+                            {canMutateRow ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onEdit(official)}
+                                  className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg-3 bg-white border border-line rounded-lg hover:border-secondary-300 hover:bg-secondary-50 hover:text-secondary-700 transition"
+                                >
+                                  <FaEdit className="h-3 w-3" />
+                                  Edit
+                                </button>
+                                <RowActionsMenu
+                                  label={`More actions for ${seat.name}`}
+                                  items={[
+                                    {
+                                      key: "replace",
+                                      label: "Replace holder",
+                                      icon: FaExchangeAlt,
+                                      onClick: () => onReplace(official),
+                                    },
+                                    {
+                                      key: "history",
+                                      label: historyOpen
+                                        ? "Hide seat history"
+                                        : "View seat history",
+                                      icon: FaHistory,
+                                      onClick: () => toggleHistory(seat.name),
+                                    },
+                                    {
+                                      key: "vacate",
+                                      label: "Vacate seat",
+                                      icon: FaTrash,
+                                      tone: "danger",
+                                      dividerBefore: true,
+                                      onClick: () => onVacate(official),
+                                    },
+                                  ]}
+                                />
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => toggleHistory(seat.name)}
+                                aria-expanded={historyOpen}
+                                className={`touch-target inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-lg transition ${
+                                  historyOpen
+                                    ? "text-fg-3 bg-muted border-line-strong"
+                                    : "text-fg-4 bg-white border-line hover:bg-subtle hover:border-line-strong"
+                                }`}
+                              >
+                                <FaHistory className="h-3 w-3" />
+                                {historyOpen ? "Hide" : "History"}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                      {historyOpen && (
+                        <tr>
+                          <td colSpan={5} className="p-0">
+                            <SeatHistoryPanel header={header} name={seat.name} />
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
@@ -1160,13 +1271,23 @@ function UnlistedCard() {
 export default function UniversityOfficialsContent() {
   const role = useSelector((state) => state.auth.role);
   const isCoordinator = role === "gad coordinator";
-  const { confirm, confirmDialog } = useConfirm();
+  const { toast, show: showToast, hide: hideToast } = useActionToast();
+  const setSuccess = useCallback(
+    (msg) => {
+      if (msg) showToast(msg, "success");
+    },
+    [showToast],
+  );
+  const setError = useCallback(
+    (msg) => {
+      if (msg) showToast(msg, "error");
+    },
+    [showToast],
+  );
 
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState({});
-  const [success, setSuccess] = useState("");
-  const [error, setError] = useState("");
 
   /* Academic-year snapshot state. Every roster is year-scoped; past years
      stay viewable + printable, only the active year is editable. Declared
@@ -1263,19 +1384,28 @@ export default function UniversityOfficialsContent() {
     ];
   }, [assignments, modalForm.header]);
 
-  useEffect(() => {
-    if (success) {
-      const t = setTimeout(() => setSuccess(""), 3000);
-      return () => clearTimeout(t);
-    }
-  }, [success]);
+  const hasActiveFilter = Boolean(search.trim() || headerFilter !== "all");
+  const allExpanded =
+    chart.byHeader.length > 0 &&
+    chart.byHeader.every(({ header }) => Boolean(expanded[header]));
 
-  useEffect(() => {
-    if (error) {
-      const t = setTimeout(() => setError(""), 4000);
-      return () => clearTimeout(t);
+  const toggleAllHeaders = () => {
+    if (allExpanded) {
+      setExpanded({});
+      return;
     }
-  }, [error]);
+    const next = {};
+    chart.byHeader.forEach(({ header }) => {
+      next[header] = true;
+    });
+    setExpanded(next);
+  };
+
+  const sexTotalKnown = yearSex.female + yearSex.male;
+  const femalePct = sexTotalKnown
+    ? Math.round((yearSex.female / sexTotalKnown) * 100)
+    : 0;
+  const malePct = sexTotalKnown ? 100 - femalePct : 0;
 
   const fetchOfficials = useCallback(
     async (year, asOf = asOfDate) => {
@@ -1652,219 +1782,172 @@ export default function UniversityOfficialsContent() {
   };
 
   return (
-    <div className="p-6 max-w-8xl mx-auto space-y-6">
-      {/* ── Header ──────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-secondary-500 to-secondary-600 flex items-center justify-center shadow-lg shadow-secondary-200">
+    <div className="p-4 sm:p-6 max-w-8xl mx-auto space-y-5">
+      {/* ── Page Header (Identity + Primary Actions) ────────────── */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="h-11 w-11 shrink-0 rounded-2xl bg-gradient-to-br from-secondary-500 to-secondary-600 flex items-center justify-center shadow-lg shadow-secondary-200">
             <FaUniversity className="h-5 w-5 text-white" />
           </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-fg">
-              University Officials
-            </h1>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl sm:text-3xl font-bold text-fg tracking-tight">
+                University Officials
+              </h1>
+              {academicYear &&
+                (isArchived ? (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-secondary-50 text-secondary-700 border border-secondary-200">
+                    AY {academicYear} · Archived
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success-subtle text-success border border-success-border">
+                    AY {academicYear} · Active
+                  </span>
+                ))}
+            </div>
             <p className="text-sm text-fg-muted mt-0.5">
-              Manage the MarSU offices and administrative designations per
-              academic year
-            </p>
-            {/* The Office / Group picker and the Seat picker in the assign modal
-                are both fed by the lists edited under Settings. These link there
-                and the target card flashes so the operator sees where they are.
-                Offices and Positions are separate cards because they are separate
-                things: Offices are the columns, Positions are the seats in them. */}
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              MarSU offices and administrative designations per academic year
+              {" · "}
               <Link
                 href="/gad-settings#offices"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-fg-4 transition hover:border-line-strong hover:bg-subtle hover:text-fg-2"
+                className="inline-flex items-center gap-1 font-medium text-fg-4 hover:text-secondary-700 underline decoration-line-strong underline-offset-2 transition"
               >
                 <FaCog className="h-3 w-3" />
                 Manage Offices
               </Link>
+              {" · "}
               <Link
                 href="/gad-settings#positions"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-fg-4 transition hover:border-line-strong hover:bg-subtle hover:text-fg-2"
+                className="inline-flex items-center gap-1 font-medium text-fg-4 hover:text-secondary-700 underline decoration-line-strong underline-offset-2 transition"
               >
                 <FaSitemap className="h-3 w-3" />
                 Manage Positions
               </Link>
-            </div>
-            {academicYear && (
-              <div className="flex flex-wrap items-center gap-2 mt-2">
-                <label
-                  htmlFor="officials-year"
-                  className="text-xs font-medium text-fg-muted"
-                >
-                  Academic Year
-                </label>
-                <select
-                  id="officials-year"
-                  value={academicYear}
-                  onChange={(e) => {
-                    setAsOfDate(defaultAsOf(e.target.value, activeYear));
-                    setAcademicYear(e.target.value);
-                  }}
-                  className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
-                >
-                  {yearOptions.map((y) => (
-                    <option key={y} value={y}>
-                      AY {y}
-                      {y === activeYear ? " (Active)" : ""}
-                    </option>
-                  ))}
-                </select>
-                {isArchived ? (
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-secondary-50 text-secondary-700 border border-secondary-200">
-                    Archived
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-success-subtle text-success border border-success-border">
-                    Active
-                  </span>
-                )}
-                {asOfOptions.length > 1 && (
-                  <>
-                    <label
-                      htmlFor="officials-as-of"
-                      className="text-xs font-medium text-fg-muted sm:ml-2"
-                    >
-                      Chart as of
-                    </label>
-                    <select
-                      id="officials-as-of"
-                      value={asOfDate}
-                      onChange={(e) => setAsOfDate(e.target.value)}
-                      className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-500/20 focus:border-secondary-500"
-                    >
-                      {asOfOptions.map((o) => (
-                        <option key={o.value || "opening"} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
-              </div>
-            )}
+            </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <PrintUniversityOfficials
             officials={assignments}
             academicYear={academicYear}
           />
-          {canViewGpbReports(role) && academicYear && (() => {
-            /* Report routes take the academic year's first year, and read
-               the chart's own day: "Year opening" is Aug 1, sent explicitly
-               because Officials by Office alone would default to today. */
-            const year = Number(academicYear.slice(0, 4));
-            const day = asOfDate || `${year}-08-01`;
-            const memoInForce = memos[0] || null;
-            const toast = (message) => setError(message);
-            return (
-              <>
-                <DownloadMenu
-                  context={`The chart as shown: AY ${academicYear}, as of ${shortDate(day)}`}
-                  onError={toast}
-                  groups={[
-                    {
-                      items: [
-                        {
-                          key: "pdf",
-                          kind: "pdf",
-                          label: "Roster (PDF)",
-                          description: "Every seat per office, vacant seats included",
-                          url: `/api/reports/officials-by-office?year=${year}&as_of=${day}`,
-                        },
-                        {
-                          key: "xlsx",
-                          kind: "xlsx",
-                          label: "Roster (Excel)",
-                          description: "One sheet per office, plus a Summary sheet",
-                          url: `/api/reports/officials-roster?year=${year}&as_of=${day}`,
-                        },
-                      ],
-                    },
-                  ]}
-                />
-                <QuickReportsMenu
-                  onError={toast}
-                  groups={[
-                    {
-                      heading: "For the chart on screen",
-                      items: [
-                        {
-                          key: "office",
-                          kind: "report",
-                          label: "Officials by Office",
-                          description: `As of ${shortDate(day)}, vacant seats included`,
-                          url: `/api/reports/officials-by-office?year=${year}&as_of=${day}`,
-                        },
-                        {
-                          key: "sex",
-                          kind: "report",
-                          label: "Leadership by Sex",
-                          description: "Seat holders on Aug 1, counted by sex",
-                          url: `/api/reports/leadership-sex?year=${year}`,
-                        },
-                        memoInForce && {
-                          key: "asof",
-                          kind: "report",
-                          label: "As of the memo in force",
-                          description: memoInForce.number || "Memo with no number",
-                          url: `/api/reports/officials-as-of?year=${year}&issuance=${memoInForce._id}`,
-                        },
-                      ],
-                    },
-                    {
-                      heading: `AY ${academicYear}`,
-                      items: [
-                        {
-                          key: "changes",
-                          kind: "report",
-                          label: "Changes in the year",
-                          description: "Who started and left, Aug 1 – Jul 31",
-                          url: `/api/reports/officials-changes?year=${year}`,
-                        },
-                        {
-                          key: "seats",
-                          kind: "report",
-                          label: "Seat History (all seats)",
-                          description: "Holders and vacant gaps",
-                          url: `/api/reports/seat-history?year=${year}`,
-                        },
-                        {
-                          key: "people",
-                          kind: "report",
-                          label: "Person History",
-                          description: "Every seat each official held",
-                          url: `/api/reports/person-history?year=${year}`,
-                        },
-                        {
-                          key: "memohistory",
-                          kind: "report",
-                          label: "Memo History",
-                          description: "What each memo started and ended",
-                          url: `/api/reports/officials-memo-history?year=${year}`,
-                        },
-                        {
-                          key: "memolist",
-                          kind: "report",
-                          label: "Memo List",
-                          description: "Every memo: dates, subject, scanned copy",
-                          url: `/api/reports/org-memo-list?scope=university-officials&year=${year}`,
-                        },
-                      ],
-                    },
-                  ]}
-                />
-              </>
-            );
-          })()}
+          {canViewGpbReports(role) &&
+            academicYear &&
+            (() => {
+              /* Report routes take the academic year's first year, and read
+                 the chart's own day: "Year opening" is Aug 1, sent explicitly
+                 because Officials by Office alone would default to today. */
+              const year = Number(academicYear.slice(0, 4));
+              const day = asOfDate || `${year}-08-01`;
+              const memoInForce = memos[0] || null;
+              const onReportError = (message) => setError(message);
+              return (
+                <>
+                  <DownloadMenu
+                    context={`The chart as shown: AY ${academicYear}, as of ${shortDate(day)}`}
+                    onError={onReportError}
+                    groups={[
+                      {
+                        items: [
+                          {
+                            key: "pdf",
+                            kind: "pdf",
+                            label: "Roster (PDF)",
+                            description:
+                              "Every seat per office, vacant seats included",
+                            url: `/api/reports/officials-by-office?year=${year}&as_of=${day}`,
+                          },
+                          {
+                            key: "xlsx",
+                            kind: "xlsx",
+                            label: "Roster (Excel)",
+                            description:
+                              "One sheet per office, plus a Summary sheet",
+                            url: `/api/reports/officials-roster?year=${year}&as_of=${day}`,
+                          },
+                        ],
+                      },
+                    ]}
+                  />
+                  <QuickReportsMenu
+                    onError={onReportError}
+                    groups={[
+                      {
+                        heading: "For the chart on screen",
+                        items: [
+                          {
+                            key: "office",
+                            kind: "report",
+                            label: "Officials by Office",
+                            description: `As of ${shortDate(day)}, vacant seats included`,
+                            url: `/api/reports/officials-by-office?year=${year}&as_of=${day}`,
+                          },
+                          {
+                            key: "sex",
+                            kind: "report",
+                            label: "Leadership by Sex",
+                            description: "Seat holders on Aug 1, counted by sex",
+                            url: `/api/reports/leadership-sex?year=${year}`,
+                          },
+                          memoInForce && {
+                            key: "asof",
+                            kind: "report",
+                            label: "As of the memo in force",
+                            description:
+                              memoInForce.number || "Memo with no number",
+                            url: `/api/reports/officials-as-of?year=${year}&issuance=${memoInForce._id}`,
+                          },
+                        ],
+                      },
+                      {
+                        heading: `AY ${academicYear}`,
+                        items: [
+                          {
+                            key: "changes",
+                            kind: "report",
+                            label: "Changes in the year",
+                            description: "Who started and left, Aug 1 – Jul 31",
+                            url: `/api/reports/officials-changes?year=${year}`,
+                          },
+                          {
+                            key: "seats",
+                            kind: "report",
+                            label: "Seat History (all seats)",
+                            description: "Holders and vacant gaps",
+                            url: `/api/reports/seat-history?year=${year}`,
+                          },
+                          {
+                            key: "people",
+                            kind: "report",
+                            label: "Person History",
+                            description: "Every seat each official held",
+                            url: `/api/reports/person-history?year=${year}`,
+                          },
+                          {
+                            key: "memohistory",
+                            kind: "report",
+                            label: "Memo History",
+                            description: "What each memo started and ended",
+                            url: `/api/reports/officials-memo-history?year=${year}`,
+                          },
+                          {
+                            key: "memolist",
+                            kind: "report",
+                            label: "Memo List",
+                            description:
+                              "Every memo: dates, subject, scanned copy",
+                            url: `/api/reports/org-memo-list?scope=university-officials&year=${year}`,
+                          },
+                        ],
+                      },
+                    ]}
+                  />
+                </>
+              );
+            })()}
           {canEdit && (
-            <Button
-              variant="primary"
-              onClick={() => openAssign(null)}
-            >
+            <Button variant="primary" onClick={() => openAssign(null)}>
               <FaPlus className="h-3.5 w-3.5" />
               Assign Official
             </Button>
@@ -1914,108 +1997,175 @@ export default function UniversityOfficialsContent() {
         />
       )}
 
-      {/* ── Success / Error Banners ─────────────────────────────── */}
-      {success && (
-        <div className="flex items-center gap-3 p-4 rounded-xl border border-success-border bg-success-subtle text-success text-sm">
-          <FaCheckCircle className="h-5 w-5 shrink-0" />
-          <span>{success}</span>
-        </div>
-      )}
-      {error && (
-        <div className="flex items-center gap-3 p-4 rounded-xl border border-danger-border bg-danger-subtle text-danger text-sm">
-          <FaExclamationTriangle className="h-5 w-5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      {/* ── Unified Context & Filter Toolbar ────────────────────── */}
+      {academicYear && (
+        <div className="rounded-2xl bg-white border border-line-subtle shadow-sm p-3.5 flex flex-wrap items-center gap-2.5">
+          {!loading && assignments.length > 0 && (
+            <div className="relative flex-1 min-w-[200px]">
+              <FaSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-muted" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name or seat..."
+                aria-label="Search officials by name or seat"
+                className="w-full pl-9 pr-8 py-2 text-sm border border-line rounded-xl bg-subtle/60 focus:bg-white focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none transition"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear search"
+                  className="touch-target absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-fg-muted hover:bg-muted hover:text-fg-3 transition"
+                >
+                  <FaTimes className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
 
-      {/* ── Filters ─────────────────────────────────────────────── */}
-      {!loading && assignments.length > 0 && (
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-muted" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name or seat..."
-              className="w-full pl-9 pr-3 py-2 text-sm border border-line rounded-xl focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none bg-white"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="officials-year" className="sr-only">
+              Academic Year
+            </label>
+            <select
+              id="officials-year"
+              value={academicYear}
+              onChange={(e) => {
+                setAsOfDate(defaultAsOf(e.target.value, activeYear));
+                setAcademicYear(e.target.value);
+              }}
+              className="rounded-xl border border-line bg-white px-3 py-2 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 transition"
+            >
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  AY {y}
+                  {y === activeYear ? " (Active)" : ""}
+                </option>
+              ))}
+            </select>
+
+            {asOfOptions.length > 1 && (
+              <>
+                <label htmlFor="officials-as-of" className="sr-only">
+                  Chart as of
+                </label>
+                <select
+                  id="officials-as-of"
+                  value={asOfDate}
+                  onChange={(e) => setAsOfDate(e.target.value)}
+                  className="rounded-xl border border-line bg-white px-3 py-2 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 transition max-w-[230px]"
+                >
+                  {asOfOptions.map((o) => (
+                    <option key={o.value || "opening"} value={o.value}>
+                      As of: {o.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {!loading && assignments.length > 0 && (
+              <>
+                <label htmlFor="officials-office-filter" className="sr-only">
+                  Filter by office
+                </label>
+                <select
+                  id="officials-office-filter"
+                  value={headerFilter}
+                  onChange={(e) => setHeaderFilter(e.target.value)}
+                  className="rounded-xl border border-line bg-white px-3 py-2 text-sm text-fg-3 focus:outline-none focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 transition max-w-[220px]"
+                >
+                  <option value="all">All offices</option>
+                  {activeHeaders.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {!loading && chart.byHeader.length > 1 && !hasActiveFilter && (
+              <button
+                type="button"
+                onClick={toggleAllHeaders}
+                className="touch-target px-3 py-2 rounded-xl text-xs font-medium text-secondary-700 hover:bg-secondary-50 transition whitespace-nowrap"
+              >
+                {allExpanded ? "Collapse all" : "Expand all"}
+              </button>
+            )}
           </div>
-          <select
-            value={headerFilter}
-            onChange={(e) => setHeaderFilter(e.target.value)}
-            className="px-3 py-2 text-sm border border-line rounded-xl bg-white focus:ring-2 focus:ring-secondary-100 focus:border-secondary-500 outline-none"
-          >
-            <option value="all">All offices</option>
-            {activeHeaders.map((h) => (
-              <option key={h} value={h}>
-                {h}
-              </option>
-            ))}
-          </select>
         </div>
       )}
 
-      {/* ── Summary ─────────────────────────────────────────────── */}
+      {/* ── Compact Summary Strip ───────────────────────────────── */}
       {!loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-2xl bg-white border border-line-subtle shadow-sm p-5">
-            <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-xl bg-secondary-50 flex items-center justify-center">
-                <FaUserTie className="h-6 w-6 text-secondary-600" />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-fg-muted uppercase tracking-wider">
-                  Assigned Officials
-                </p>
-                <p className="text-xl font-bold text-fg">
-                  {chart.stats.filled}
-                </p>
-              </div>
+        <div className="rounded-2xl bg-white border border-line-subtle shadow-sm px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+            <div className="flex items-baseline gap-2">
+              <span className="text-xs font-medium uppercase tracking-wider text-fg-muted">
+                Assigned
+              </span>
+              <span className="text-base font-bold text-fg tabular-nums">
+                {chart.stats.filled}
+              </span>
+            </div>
+
+            <div className="hidden sm:block h-4 w-px bg-line" aria-hidden="true" />
+
+            <div className="flex items-baseline gap-2">
+              <span className="text-xs font-medium uppercase tracking-wider text-fg-muted">
+                Offices shown
+              </span>
+              <span className="text-base font-bold text-fg tabular-nums">
+                {chart.byHeader.length}
+              </span>
+            </div>
+
+            <div className="hidden sm:block h-4 w-px bg-line" aria-hidden="true" />
+
+            {/* Seats by the holder's sex for the whole year (not the filtered
+                view). The share of women is taken over seats whose holder's sex
+                is recorded, so "not set" rows do not drag it down silently. */}
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-xs font-medium uppercase tracking-wider text-fg-muted">
+                Female / Male
+              </span>
+              <span className="text-base font-bold text-fg tabular-nums">
+                {yearSex.female} / {yearSex.male}
+              </span>
+              <span className="text-xs text-fg-muted tabular-nums">
+                {sexTotalKnown > 0
+                  ? `(${femalePct}% women)`
+                  : "(No sex recorded yet)"}
+                {yearSex.unspecified > 0 && ` · ${yearSex.unspecified} not set`}
+              </span>
             </div>
           </div>
-          <div className="rounded-2xl bg-white border border-line-subtle shadow-sm p-5">
-            <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-xl bg-success-subtle flex items-center justify-center">
-                <FaCheckCircle className="h-6 w-6 text-success" />
+
+          {sexTotalKnown > 0 && (
+            <div
+              className="flex items-center gap-2.5 min-w-[150px] sm:w-44"
+              aria-label={`Gender split: ${femalePct}% female, ${malePct}% male`}
+            >
+              <div className="h-2 flex-1 rounded-full bg-emphasis overflow-hidden flex">
+                <div
+                  className="h-full bg-series-female transition-all duration-300"
+                  style={{ width: `${femalePct}%` }}
+                  title={`Female: ${yearSex.female} (${femalePct}%)`}
+                />
+                <div
+                  className="h-full bg-series-male transition-all duration-300"
+                  style={{ width: `${malePct}%` }}
+                  title={`Male: ${yearSex.male} (${malePct}%)`}
+                />
               </div>
-              <div>
-                <p className="text-xs font-medium text-fg-muted uppercase tracking-wider">
-                  Offices Shown
-                </p>
-                <p className="text-xl font-bold text-fg">
-                  {chart.byHeader.length}
-                </p>
-              </div>
+              <span className="text-xs font-medium text-fg-muted tabular-nums shrink-0">
+                {femalePct}% F
+              </span>
             </div>
-          </div>
-          {/* Seats by the holder's sex for the whole year (not the filtered
-              view). The share of women is taken over seats whose holder's sex
-              is recorded, so "not set" rows do not drag it down silently. */}
-          <div className="rounded-2xl bg-white border border-line-subtle shadow-sm p-5">
-            <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-xl bg-secondary-50 flex items-center justify-center">
-                <FaUsers className="h-6 w-6 text-secondary-600" />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-fg-muted uppercase tracking-wider">
-                  Female / Male
-                </p>
-                <p className="text-xl font-bold text-fg tabular-nums">
-                  {yearSex.female} / {yearSex.male}
-                </p>
-                <p className="text-xs text-fg-muted tabular-nums">
-                  {yearSex.female + yearSex.male > 0
-                    ? `${Math.round(
-                        (yearSex.female / (yearSex.female + yearSex.male)) * 100,
-                      )}% women`
-                    : "No sex recorded yet"}
-                  {yearSex.unspecified > 0 &&
-                    ` · ${yearSex.unspecified} not set`}
-                </p>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -2029,6 +2179,32 @@ export default function UniversityOfficialsContent() {
             />
           ))}
         </div>
+      ) : assignments.length > 0 && chart.byHeader.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-line-subtle shadow-sm px-6 py-10 text-center space-y-3">
+          <div className="mx-auto h-10 w-10 rounded-xl bg-subtle flex items-center justify-center text-fg-muted">
+            <FaSearch className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-fg">
+              No officials match your filter
+            </p>
+            <p className="text-xs text-fg-muted mt-1">
+              {search.trim()
+                ? `No seat or official matched “${search.trim()}”.`
+                : "No assigned officials in the selected office."}
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setHeaderFilter("all");
+            }}
+          >
+            Clear filters
+          </Button>
+        </div>
       ) : (
         <>
           {chart.byHeader.map(({ header, seats }) => (
@@ -2036,9 +2212,8 @@ export default function UniversityOfficialsContent() {
               key={header}
               header={header}
               seats={seats}
-              expanded={!!expanded[header]}
+              expanded={Boolean(expanded[header] || hasActiveFilter)}
               onToggle={() => toggleHeader(header)}
-              onAssign={openAssign}
               onEdit={openEdit}
               onVacate={handleVacate}
               onReplace={openReplace}
@@ -2080,7 +2255,7 @@ export default function UniversityOfficialsContent() {
         loading={vacateLoading}
         error={vacateError}
       />
-      {confirmDialog}
+      <ActionToast toast={toast} onClose={hideToast} />
     </div>
   );
 }
