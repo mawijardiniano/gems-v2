@@ -33,6 +33,7 @@ import {
   FaBriefcase,
   FaPaperclip,
   FaFileAlt,
+  FaFilePdf,
   FaExternalLinkAlt,
   FaTrash,
   FaHourglassHalf,
@@ -41,6 +42,10 @@ import {
   FaInfoCircle,
   FaHistory,
 } from "react-icons/fa";
+import {
+  downloadPwdConsentPdf,
+  downloadPwdRegistrationPdf,
+} from "@/data/lib/pwdFormPdf";
 
 const CATEGORY_ICONS = {
   pwd: <FaWheelchair />,
@@ -530,25 +535,68 @@ export default function SpecialCategoriesContent() {
               {answers[key] === "yes" && (
                 <div className="mt-5 border-t border-line-subtle pt-5 space-y-4">
                   {key === "pwd" && (
-                    <div className="max-w-sm">
-                      <label htmlFor="pwd_type" className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
-                        Type of disability {editable && <span className="text-red-400">*</span>}
-                      </label>
-                      {editable ? (
-                        <select
-                          id="pwd_type"
-                          className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300 transition"
-                          value={answers.pwd_type}
-                          onChange={(e) => setAnswer("pwd_type", e.target.value)}
-                        >
-                          <option value="">Select type of disability</option>
-                          {PWD_TYPES.map((t) => (
-                            <option key={t} value={t}>{t}</option>
-                          ))}
-                        </select>
-                      ) : (
-                        <p className="text-sm font-semibold text-fg">{answers.pwd_type || "—"}</p>
-                      )}
+                    <div className="space-y-4">
+                      <div className="max-w-sm">
+                        <label htmlFor="pwd_type" className="block text-xs font-semibold text-fg-4 uppercase tracking-wider mb-2">
+                          Type of disability {editable && <span className="text-red-400">*</span>}
+                        </label>
+                        {editable ? (
+                          <select
+                            id="pwd_type"
+                            className="w-full rounded-lg border border-line bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-secondary-200 focus:border-secondary-300 transition"
+                            value={answers.pwd_type}
+                            onChange={(e) => setAnswer("pwd_type", e.target.value)}
+                          >
+                            <option value="">Select type of disability</option>
+                            {PWD_TYPES.map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <p className="text-sm font-semibold text-fg">{answers.pwd_type || "—"}</p>
+                        )}
+                      </div>
+
+                      {/* PWD-only downloadable forms (Consent Form + Person With Disability Form) */}
+                      <div className="rounded-xl border border-secondary-200 bg-secondary-50/60 p-4 space-y-2.5">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-secondary-800">
+                            PWD Forms (PDF)
+                          </p>
+                          <p className="text-xs text-fg-4 mt-0.5">
+                            {declaration?.has_pwd_form
+                              ? "Download your PWD Consent Form or your VPAA-encoded Person With Disability Form as PDF."
+                              : "Download the PWD Consent Form and Person With Disability Form as PDF. Print, sign the consent form, and bring or upload it for VPAA validation."}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="rounded-lg px-3 py-1.5 text-xs"
+                            onClick={() => downloadPwdConsentPdf({}, "PWD_Consent_Form.pdf")}
+                          >
+                            <FaFilePdf className="text-danger" aria-hidden="true" />
+                            PWD Consent Form (PDF)
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="rounded-lg px-3 py-1.5 text-xs"
+                            onClick={() =>
+                              downloadPwdRegistrationPdf(
+                                declaration?.pwd_form || {},
+                                "PWD_Registration_Form.pdf",
+                              )
+                            }
+                          >
+                            <FaFilePdf className="text-danger" aria-hidden="true" />
+                            {declaration?.has_pwd_form
+                              ? "Person With Disability Form (PDF · Encoded)"
+                              : "Person With Disability Form (PDF)"}
+                          </Button>
+                        </div>
+                      </div>
                     </div>
                   )}
 

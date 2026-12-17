@@ -15,6 +15,7 @@ export async function POST(req) {
         answers: body?.answers,
         remarks: body?.remarks,
         documents: body?.documents,
+        pwd_form: body?.pwd_form,
         req,
         user,
       });

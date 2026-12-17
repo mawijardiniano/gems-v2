@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiExternalLink, FiFileText, FiInfo, FiPaperclip, FiTrash2 } from "react-icons/fi";
+import { FiDownload, FiExternalLink, FiFileText, FiInfo, FiPaperclip, FiTrash2 } from "react-icons/fi";
 import { useFileUploads } from "@/hooks/useFileUploads";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
+import {
+  downloadPwdConsentPdf,
+  downloadPwdFunctionalAssessmentPdf,
+  downloadPwdRegistrationPdf,
+} from "@/data/lib/pwdFormPdf";
 import {
   ANSWERS,
   ANSWER_LABELS,
@@ -111,7 +116,7 @@ export default function RecordModal({ open, schoolYears, defaultSchoolYear, onCl
     setSaving(true);
     setError("");
     try {
-      await fetchJson("/api/vpaa/special-categories/record", {
+      const res = await fetchJson("/api/vpaa/special-categories/record", {
         method: "POST",
         body: JSON.stringify({
           student_id: studentId.trim(),
@@ -129,7 +134,7 @@ export default function RecordModal({ open, schoolYears, defaultSchoolYear, onCl
       documents.filter((d) => answers[d.category] !== "yes").forEach((d) => uploads.release(d));
       uploads.syncCurrent(documents.filter((d) => answers[d.category] === "yes").map((d) => d.key));
       await uploads.commit();
-      onSaved?.();
+      onSaved?.(res?.declaration || null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -235,22 +240,57 @@ export default function RecordModal({ open, schoolYears, defaultSchoolYear, onCl
                 </div>
               </div>
               {key === "pwd" && answers.pwd === "yes" && (
-                <div className="flex flex-col gap-1.5 pl-0 sm:pl-4">
-                  <label htmlFor="sc-rec-pwdtype" className="text-xs font-medium text-fg-3">Type of disability</label>
-                  <select
-                    id="sc-rec-pwdtype"
-                    value={answers.pwd_type}
-                    onChange={(e) => setAnswer("pwd_type", e.target.value)}
-                    className={inputClass}
-                    aria-invalid={pwdTypeMissing || undefined}
-                  >
-                    <option value="">Choose…</option>
-                    {PWD_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                <div className="space-y-3 pl-0 sm:pl-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="sc-rec-pwdtype" className="text-xs font-medium text-fg-3">Type of disability</label>
+                    <select
+                      id="sc-rec-pwdtype"
+                      value={answers.pwd_type}
+                      onChange={(e) => setAnswer("pwd_type", e.target.value)}
+                      className={inputClass}
+                      aria-invalid={pwdTypeMissing || undefined}
+                    >
+                      <option value="">Choose…</option>
+                      {PWD_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="rounded-lg border border-secondary-200 bg-secondary-50/60 p-2.5 space-y-2">
+                    <p className="text-xs font-medium text-secondary-800">
+                      PWD Forms (PDF) — download blank copies now, or encode the full PWD Form right after saving.
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => downloadPwdConsentPdf({}, "PWD_Consent_Form.pdf")}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-fg-3 hover:bg-subtle transition"
+                      >
+                        <FiDownload aria-hidden="true" />
+                        Consent Form (PDF)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadPwdRegistrationPdf({}, "PWD_Registration_Form.pdf")}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-fg-3 hover:bg-subtle transition"
+                      >
+                        <FiDownload aria-hidden="true" />
+                        PWD Form (PDF)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadPwdFunctionalAssessmentPdf("PWD_Functional_Assessment_Form.pdf")
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-fg-3 hover:bg-subtle transition"
+                      >
+                        <FiDownload aria-hidden="true" />
+                        Functional Assessment (PDF)
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
               {key === "soloParent" && answers.soloParent === "yes" && (

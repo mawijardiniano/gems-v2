@@ -37,6 +37,7 @@ import {
   validateDocuments,
   validateRemarks,
 } from "@/data/lib/specialCategories";
+import { hasPwdFormData, sanitizePwdForm } from "@/data/lib/pwdForm";
 
 const ACAD = "affiliation.academic_information";
 const REVIEWABLE = ["submitted", "approved", "rejected"];
@@ -62,6 +63,14 @@ function readAnswers(doc) {
 function readRemarks(doc) {
   const raw = doc?.remarks_enc ? decryptValue(doc.remarks_enc) : null;
   return raw == null ? "" : String(raw);
+}
+
+function readPwdForm(doc) {
+  if (!doc?.pwd_form_enc) return null;
+  const raw = decryptValue(doc.pwd_form_enc);
+  if (!raw || typeof raw !== "object") return null;
+  const clean = sanitizePwdForm(raw);
+  return hasPwdFormData(clean) ? clean : null;
 }
 
 const encodeRemarks = (text) => (text ? encryptValue(text) : null);
@@ -92,6 +101,8 @@ async function historyOut(history = [], { forVpaa }) {
 async function declarationOut(doc, { forVpaa = false, name } = {}) {
   if (!doc) return null;
   const answers = readAnswers(doc);
+  const isPwd = answers.pwd === "yes";
+  const pwdForm = isPwd ? readPwdForm(doc) : null;
   const out = {
     id: String(doc._id),
     school_year: doc.school_year,
@@ -99,6 +110,8 @@ async function declarationOut(doc, { forVpaa = false, name } = {}) {
     answers,
     declared: declaredCategories(answers),
     remarks: readRemarks(doc),
+    pwd_form: pwdForm,
+    has_pwd_form: Boolean(pwdForm),
     documents: (doc.documents || []).map((d) => ({
       category: d.category,
       key: d.key,
@@ -384,7 +397,7 @@ export async function listQueue({ status, school_year, category, college, q, pag
 
   const [docs, colleges, schoolYears] = await Promise.all([
     Declaration.find(query)
-      .select("profile_id school_year student_id college status answers_enc documents submitted_at reviewed_at recorded_directly")
+      .select("profile_id school_year student_id college status answers_enc pwd_form_enc documents submitted_at reviewed_at recorded_directly")
       .sort({ submitted_at: -1, _id: -1 })
       .limit(MAX_QUEUE_SCAN)
       .lean(),
@@ -416,6 +429,7 @@ export async function listQueue({ status, school_year, category, college, q, pag
       school_year: doc.school_year,
       status: doc.status,
       declared: declaredCategories(answers),
+      has_pwd_form: answers.pwd === "yes" && Boolean(doc.pwd_form_enc),
       doc_count: (doc.documents || []).length,
       submitted_at: doc.submitted_at || null,
       reviewed_at: doc.reviewed_at || null,
@@ -538,7 +552,7 @@ export async function review({ id, decision, remarks, req, user }) {
 }
 
 /** A walk-in: the VPAA records the answers directly; they count as approved. */
-export async function recordDirect({ student_id, school_year, answers, remarks, documents, req, user }) {
+export async function recordDirect({ student_id, school_year, answers, remarks, documents, pwd_form, req, user }) {
   const sid = str(student_id);
   const year = str(school_year);
   if (!sid) throw new SpecialCategoryInputError("Enter the student ID.");
@@ -582,6 +596,11 @@ export async function recordDirect({ student_id, school_year, answers, remarks, 
 
   await applyApproved(profileId, year, clean);
 
+  const pwdFormClean =
+    clean.pwd === "yes" && hasPwdFormData(pwd_form)
+      ? sanitizePwdForm(pwd_form)
+      : null;
+
   const now = new Date();
   const doc = await Declaration.findOneAndUpdate(
     { profile_id: profileId, school_year: year },
@@ -592,6 +611,7 @@ export async function recordDirect({ student_id, school_year, answers, remarks, 
         college: acad.college || "",
         status: "approved",
         answers_enc: encryptValue(clean),
+        ...(pwdFormClean ? { pwd_form_enc: encryptValue(pwdFormClean) } : clean.pwd !== "yes" ? { pwd_form_enc: null } : {}),
         documents: keptDocs,
         recorded_directly: true,
         reviewed_by: user?._id || null,
@@ -621,6 +641,63 @@ export async function recordDirect({ student_id, school_year, answers, remarks, 
 
   const names = await maskedNameMap([profileId]);
   return { declaration: await declarationOut(doc, { forVpaa: true, name: names.get(String(profileId)) }) };
+}
+
+/**
+ * Encodes or updates the Person With Disability Form on an existing PWD
+ * declaration (VPAA only). Refused when the declaration is not marked PWD.
+ */
+export async function savePwdForm({ id, pwdForm, req, user }) {
+  const doc = await findReviewable(id);
+  const answers = readAnswers(doc);
+  if (answers.pwd !== "yes") {
+    throw new SpecialCategoryInputError(
+      "The Person With Disability Form is only available for PWD declarations.",
+      400,
+    );
+  }
+
+  const clean = sanitizePwdForm(pwdForm);
+  const encoded = hasPwdFormData(clean) ? encryptValue(clean) : null;
+  const now = new Date();
+
+  const updated = await Declaration.findByIdAndUpdate(
+    doc._id,
+    {
+      $set: { pwd_form_enc: encoded },
+      $push: {
+        history: {
+          action: "updated",
+          by: user?._id || null,
+          by_role: user?.role || "",
+          at: now,
+          remarks: encoded
+            ? "Encoded Person With Disability Form"
+            : "Cleared Person With Disability Form",
+        },
+      },
+    },
+    { new: true },
+  ).lean();
+
+  await logActivity({
+    req,
+    user_id: user?._id,
+    action: "VPAA_PWD_FORM_SAVE",
+    description: `Updated Person With Disability Form for ${doc.student_id || "a student"} (${doc.school_year})`,
+    resource_type: "special_category_declaration",
+    resource_id: doc._id,
+    metadata: { school_year: doc.school_year, has_pwd_form: Boolean(encoded) },
+    module: "vpaa",
+  });
+
+  const names = await maskedNameMap([doc.profile_id]);
+  return {
+    declaration: await declarationOut(updated, {
+      forVpaa: true,
+      name: names.get(String(doc.profile_id)),
+    }),
+  };
 }
 
 /** Dashboard counts for an academic year: approved answers only. */

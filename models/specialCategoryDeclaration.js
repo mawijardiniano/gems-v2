@@ -56,6 +56,8 @@ const specialCategoryDeclarationSchema = new Schema(
     /* Encrypted envelopes ({ v, iv, tag, c }); see the note above. */
     answers_enc: { type: Schema.Types.Mixed, default: null },
     remarks_enc: { type: Schema.Types.Mixed, default: null },
+    /* Encrypted Person With Disability Form encoded by VPAA (PWD declarations only). */
+    pwd_form_enc: { type: Schema.Types.Mixed, default: null },
 
     documents: { type: [documentSchema], default: [] },
 

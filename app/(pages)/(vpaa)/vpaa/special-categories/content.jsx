@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FiAlertCircle, FiPaperclip, FiUserPlus } from "react-icons/fi";
+import { FiAlertCircle, FiEdit3, FiPaperclip, FiUserPlus } from "react-icons/fi";
 import Button from "@/components/ui/Button";
 import ActionToast, { useActionToast } from "@/components/ActionToast";
 import ReviewModal from "./components/ReviewModal";
 import RecordModal from "./components/RecordModal";
+import PwdFormModal from "./components/PwdFormModal";
 import { fetchJson, useVpaaTerms } from "../student-status/lib/vpaaShared";
 import {
   CATEGORY_OPTIONS,
@@ -56,7 +57,9 @@ export default function SpecialCategories() {
   const [reload, setReload] = useState(0);
 
   const [reviewId, setReviewId] = useState(null);
+  const [reviewRefresh, setReviewRefresh] = useState(0);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [pwdFormTarget, setPwdFormTarget] = useState(null);
 
   useEffect(() => {
     setPage(1);
@@ -259,13 +262,25 @@ export default function SpecialCategories() {
                       <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${badge.className}`}>{badge.label}</span>
                     </td>
                     <td className="px-3 py-3 text-right">
-                      <Button
-                        variant={r.status === "submitted" ? "primary" : "secondary"}
-                        onClick={() => setReviewId(r.id)}
-                        aria-label={`${r.status === "submitted" ? "Review" : "View"} ${r.student_id || "declaration"}`}
-                      >
-                        {r.status === "submitted" ? "Review" : "View"}
-                      </Button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {declared.includes("pwd") && (
+                          <Button
+                            variant="secondary"
+                            icon={<FiEdit3 aria-hidden="true" />}
+                            onClick={() => setPwdFormTarget({ id: r.id, initial: null })}
+                            aria-label={`${r.has_pwd_form ? "Edit" : "Encode"} PWD Form for ${r.student_id || "student"}`}
+                          >
+                            {r.has_pwd_form ? "PWD Form ✓" : "PWD Form"}
+                          </Button>
+                        )}
+                        <Button
+                          variant={r.status === "submitted" ? "primary" : "secondary"}
+                          onClick={() => setReviewId(r.id)}
+                          aria-label={`${r.status === "submitted" ? "Review" : "View"} ${r.student_id || "declaration"}`}
+                        >
+                          {r.status === "submitted" ? "Review" : "View"}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -295,7 +310,11 @@ export default function SpecialCategories() {
       <ReviewModal
         open={Boolean(reviewId)}
         declarationId={reviewId}
+        refreshKey={reviewRefresh}
         onClose={() => setReviewId(null)}
+        onOpenPwdForm={(decl) =>
+          setPwdFormTarget({ id: decl.id, initial: decl })
+        }
         onReviewed={(decision) => {
           setReviewId(null);
           showToast(decision === "approve" ? "Declaration approved." : "Declaration rejected. The student was notified.");
@@ -307,9 +326,26 @@ export default function SpecialCategories() {
         schoolYears={schoolYears}
         defaultSchoolYear={active?.school_year || schoolYears[0] || ""}
         onClose={() => setRecordOpen(false)}
-        onSaved={() => {
+        onSaved={(savedDecl) => {
           setRecordOpen(false);
-          showToast("Walk-in declaration recorded as approved.");
+          refresh();
+          if (savedDecl?.answers?.pwd === "yes") {
+            showToast("Walk-in recorded. You can now encode their PWD Form.");
+            setPwdFormTarget({ id: savedDecl.id, initial: savedDecl });
+          } else {
+            showToast("Walk-in declaration recorded as approved.");
+          }
+        }}
+      />
+      <PwdFormModal
+        open={Boolean(pwdFormTarget)}
+        declarationId={pwdFormTarget?.id || null}
+        initialDeclaration={pwdFormTarget?.initial || null}
+        onClose={() => setPwdFormTarget(null)}
+        onSaved={() => {
+          setPwdFormTarget(null);
+          setReviewRefresh((n) => n + 1);
+          showToast("Person With Disability Form saved.");
           refresh();
         }}
       />

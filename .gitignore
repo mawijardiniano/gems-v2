@@ -1,10 +1,11 @@
-﻿# Ignore scripts and data
+# Ignore scripts and data
 app/scripts/
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 app/data/
 
-# Generated PDF previews (safe to delete, like gpb-progress-preview-*.pdf)
+# Generated PDF previews & local form exports (keep locally, do not commit)
 *-preview.pdf
+docs/*.pdf
 
 # One-off script backups (may contain personal data)
 scripts/backups/

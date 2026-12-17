@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiExternalLink, FiFileText, FiLock } from "react-icons/fi";
+import { FiDownload, FiEdit3, FiExternalLink, FiFileText, FiLock } from "react-icons/fi";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/useConfirm";
@@ -11,6 +11,11 @@ import {
   CATEGORY_LABELS,
   REMARKS_MAX,
 } from "@/data/lib/specialCategories";
+import {
+  downloadPwdConsentPdf,
+  downloadPwdFunctionalAssessmentPdf,
+  downloadPwdRegistrationPdf,
+} from "@/data/lib/pwdFormPdf";
 import { fetchJson } from "../../student-status/lib/vpaaShared";
 import {
   HISTORY_LABELS,
@@ -30,13 +35,15 @@ const ANSWER_TONES = {
   prefer_not: "bg-muted text-fg-3",
 };
 
-function CategoryRow({ categoryKey, answers, documents }) {
+function CategoryRow({ categoryKey, answers, documents, decl, onOpenPwdForm }) {
   const answer = answers?.[categoryKey] || "";
   const docs = documents.filter((d) => d.category === categoryKey);
   const details = [];
   if (categoryKey === "pwd" && answer === "yes" && answers?.pwd_type) details.push(answers.pwd_type);
   if (categoryKey === "soloParent" && answer === "yes" && answers?.num_dependents)
     details.push(`${answers.num_dependents} dependent${answers.num_dependents === "1" ? "" : "s"}`);
+  const idTag = decl?.student_id ? `_${decl.student_id}` : "";
+  const pwdForm = decl?.pwd_form || null;
 
   return (
     <li className="rounded-xl border border-line-subtle p-3">
@@ -49,6 +56,82 @@ function CategoryRow({ categoryKey, answers, documents }) {
           {answerLabel(answer)}
         </span>
       </div>
+      {categoryKey === "pwd" && answer === "yes" && (
+        <div className="mt-2.5 rounded-lg border border-secondary-200 bg-secondary-50/60 p-2.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-secondary-800">
+              PWD Forms (PDF &amp; Encoding)
+            </span>
+            {decl?.has_pwd_form && (
+              <span className="rounded-full bg-success-subtle px-2 py-0.5 text-xs font-semibold text-success">
+                PWD Form Encoded
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {onOpenPwdForm && (
+              <button
+                type="button"
+                onClick={() => onOpenPwdForm(decl)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-secondary-300 bg-white px-2.5 py-1 text-xs font-semibold text-secondary-700 hover:bg-secondary-50 transition"
+              >
+                <FiEdit3 aria-hidden="true" />
+                {decl?.has_pwd_form ? "Edit PWD Form" : "Encode PWD Form"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                downloadPwdConsentPdf(
+                  pwdForm
+                    ? {
+                        date: pwdForm.form_date,
+                        name: [pwdForm.first_name, pwdForm.middle_name, pwdForm.last_name]
+                          .filter(Boolean)
+                          .join(" "),
+                        address: [
+                          pwdForm.address?.house_street,
+                          pwdForm.address?.barangay,
+                          pwdForm.address?.municipality,
+                          pwdForm.address?.province,
+                        ]
+                          .filter(Boolean)
+                          .join(", "),
+                      }
+                    : {},
+                  `PWD_Consent_Form${idTag}.pdf`,
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-fg-3 hover:bg-subtle transition"
+            >
+              <FiDownload aria-hidden="true" />
+              Consent Form (PDF)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadPwdRegistrationPdf(pwdForm || {}, `PWD_Registration_Form${idTag}.pdf`)
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-fg-3 hover:bg-subtle transition"
+            >
+              <FiDownload aria-hidden="true" />
+              PWD Form (PDF)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadPwdFunctionalAssessmentPdf(
+                  `PWD_Functional_Assessment_Form${idTag}.pdf`,
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-fg-3 hover:bg-subtle transition"
+            >
+              <FiDownload aria-hidden="true" />
+              Functional Assessment (PDF)
+            </button>
+          </div>
+        </div>
+      )}
       {answer === "yes" && (
         <div className="mt-2 space-y-1.5">
           {docs.length === 0 ? (
@@ -108,7 +191,14 @@ function Timeline({ history }) {
   );
 }
 
-export default function ReviewModal({ open, declarationId, onClose, onReviewed }) {
+export default function ReviewModal({
+  open,
+  declarationId,
+  refreshKey = 0,
+  onClose,
+  onReviewed,
+  onOpenPwdForm,
+}) {
   const { confirm, confirmDialog } = useConfirm();
   const [decl, setDecl] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -132,7 +222,7 @@ export default function ReviewModal({ open, declarationId, onClose, onReviewed }
     return () => {
       cancelled = true;
     };
-  }, [open, declarationId]);
+  }, [open, declarationId, refreshKey]);
 
   const pending = decl?.status === "submitted";
 
@@ -243,7 +333,14 @@ export default function ReviewModal({ open, declarationId, onClose, onReviewed }
             </div>
             <ul className="space-y-2">
               {CATEGORY_KEYS.map((key) => (
-                <CategoryRow key={key} categoryKey={key} answers={decl.answers || {}} documents={documents} />
+                <CategoryRow
+                  key={key}
+                  categoryKey={key}
+                  answers={decl.answers || {}}
+                  documents={documents}
+                  decl={decl}
+                  onOpenPwdForm={onOpenPwdForm}
+                />
               ))}
             </ul>
           </section>
